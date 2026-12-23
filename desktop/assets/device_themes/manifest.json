@@ -177,7 +177,7 @@
     "src/Display.h": "a18f1391eb3996dea6c4e81cfd0efeb8b5b388d28107c995695424961ad07b77",
     "src/Enums.h": "abd0a4d14f6cc841bf55f0d5d4a0491bf491084cf41b095cda58f0c62194a500",
     "src/Structs.h": "7602a3ad1898403574032d961406c0e35fd053c5f215538120d3c8ba1f417253",
-    "src/TouchUI.h": "cfca720cf8709689426f2bba3de2cb8940e1179079212a06201d23ab275f7bee",
+    "src/TouchUI.h": "56ab6c65acb36fe74f23e4bc8cc082c0e71e4a97be83558415bb43a4147c1ea4",
     "src/lv_conf.h": "0c43340cee5a3927bf25b5c6baf676aaab98a122d3f983de6b8bb29882a6c808",
     "src/lv_font_dseg_90_bpp1.c": "5d3f76eae8c8771a6b28ec88781e0b5f8f468191e437ca8ad2ff1c07eadf8806",
     "src/lv_font_vn_10.c": "8987b34b9c9f8a21dc937ca816d2bf65032edcfddfc02a56a2f7722bcb9cb397",
@@ -204,7 +204,7 @@
     "src/ui/modules/DisplayClockSelect.inc": "2948a6822c9db6a262618e7ef7bc87880680fca8542f988c0ba9e021ec6b6e4f",
     "src/ui/modules/DisplayClockStyles.inc": "6952555781377a58b848d377a96e8f46832a80f954e09ba46aa56759ae4dddfa",
     "src/ui/modules/DisplayCoreState.inc": "2b54a904e99c7d29895f17975f7612d9a638dfd74f81ed80b103e1a21023708d",
-    "src/ui/modules/DisplayGameLifecycle.inc": "483838acf48ad1949031d5a2af2def52402b0459bc8913eaeed465b7c05f2795",
+    "src/ui/modules/DisplayGameLifecycle.inc": "bb999d51effb27a1ff7121f0a7ee662f05248e04f7886f438548152751bf9b14",
     "src/ui/modules/DisplayHealth.inc": "edd5187ed46b2477069c2efc0a1a90df063b58652935bf1347e4cff956c03b7a",
     "src/ui/modules/DisplayInputTest.inc": "e966213275bd448522cbdc4b2289035092878d80fbe9378063b2f664af180fde",
     "src/ui/modules/DisplayMixerMedia.inc": "b9df6cad3d3e2c8bbd4aa7c3f5dc6a07e0e942f792a41f1c3234db1414119339",
@@ -230,6 +230,6 @@
     "stable_largest_free_block": 57896,
     "stable_objects": 6,
     "max_host_lvgl_heap_bytes": 19424,
-    "rendered_frames": 13251
+    "rendered_frames": 13299
   }
 }

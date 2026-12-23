@@ -448,6 +448,16 @@ void lifecycle(const std::string &directory) {
             Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
             if (theme == 0) check_classic_game_labels();
             snapshot(cycle, theme, "game-full");
+            if (theme == 0) {
+                voice.data.isMuted = true;
+                voice.data.volume = 0;
+                Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
+                const auto silent = framebuffer;
+                voice.data.volume = 1;
+                Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
+                require(framebuffer != silent && voice.data.isMuted, "Muted fader hid a one-percent change");
+                voice.data.isMuted = false;
+            }
             voice.data.volume = 80; alternate.data.volume = 55;
             Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
             require(framebuffer != previous, "Game A/B live values failed to repaint"); ++dynamic_checks;

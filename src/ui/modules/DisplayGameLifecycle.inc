@@ -104,19 +104,21 @@
         }
 
         // Update fader A
-        lv_bar_set_value(s_faderA, altSession->data.volume, LV_ANIM_ON);
+        lv_bar_set_value(s_faderA, altSession->data.volume, LV_ANIM_OFF);
         lv_obj_t* valA = (lv_obj_t*)lv_obj_get_user_data(s_faderA);
         if (valA) {
-            String vA = String(altSession->data.volume);
-            lv_label_set_text(valA, altSession->data.isMuted ? "MUTE" : vA.c_str());
+            char value[12];
+            snprintf(value, sizeof(value), altSession->data.isMuted ? "MUTE %u" : "%u", unsigned(altSession->data.volume));
+            lv_label_set_text(valA, value);
         }
 
         // Update fader B
-        lv_bar_set_value(s_faderB, curSession->data.volume, LV_ANIM_ON);
+        lv_bar_set_value(s_faderB, curSession->data.volume, LV_ANIM_OFF);
         lv_obj_t* valB = (lv_obj_t*)lv_obj_get_user_data(s_faderB);
         if (valB) {
-            String vB = String(curSession->data.volume);
-            lv_label_set_text(valB, curSession->data.isMuted ? "MUTE" : vB.c_str());
+            char value[12];
+            snprintf(value, sizeof(value), curSession->data.isMuted ? "MUTE %u" : "%u", unsigned(curSession->data.volume));
+            lv_label_set_text(valB, value);
         }
 
         // Names

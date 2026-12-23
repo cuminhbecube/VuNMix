@@ -38,7 +38,12 @@ struct Hit {
         if (axis == Axis::Arc) {
             float angle = std::atan2(float(p.y-b), float(p.x-a)) * 57.2957795f - start;
             while (angle < 0) angle += 360;
-            if (angle > sweep) return -1; // blank portion of an open dial
+            if (angle > sweep) {
+                // Rounded scale endpoints can land just outside the exact arc.
+                if (angle >= 357) return 0;
+                if (angle <= sweep+3) return 100;
+                return -1;
+            }
             return int(angle * 100 / sweep + .5f);
         }
         const int span = axis == Axis::Vertical ? a-b : b-a;
