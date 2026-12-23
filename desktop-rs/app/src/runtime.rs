@@ -394,7 +394,7 @@ fn media_worker(b: Bus, rx: Receiver<u8>) {
     };
     while !b.quit() {
         let prev = b.get().track.clone();
-        let track = media::current(&prev).unwrap_or_default();
+        let track = media::current(&prev).unwrap_or_else(|_|media::legacy());
         b.get().track = track;
         if let Ok(id) = rx.recv_timeout(Duration::from_millis(800)) {
             media::control(id)

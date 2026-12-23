@@ -20,6 +20,17 @@ use vunmix_windows::{
     host,
 };
 
+trait Link {
+ fn port(&self)->&device::Port;
+ fn send(&mut self,p:Packet)->Result<()>;
+ fn poll(&mut self)->Result<Vec<Packet>>;
+}
+impl Link for Usb{
+ fn port(&self)->&device::Port{&self.port}
+ fn send(&mut self,p:Packet)->Result<()>{Usb::send(self,p)}
+ fn poll(&mut self)->Result<Vec<Packet>>{Usb::poll(self)}
+}
+
 fn time() -> Packet {
     let now = Local::now();
     Packet(
@@ -27,7 +38,7 @@ fn time() -> Packet {
         vec![now.hour() as u8, now.minute() as u8, now.second() as u8],
     )
 }
-fn batch(usb: &mut Usb, packets: Vec<Packet>) -> Result<()> {
+fn batch(usb: &mut impl Link, packets: Vec<Packet>) -> Result<()> {
     for p in packets {
         usb.send(p)?
     }
@@ -44,7 +55,7 @@ fn identity(b: &Bus) -> String {
         .unwrap_or_default()
         .to_owned()
 }
-fn handshake(b: &Bus, usb: &mut Usb) -> Result<[u32; 3]> {
+fn handshake(b: &Bus, usb: &mut impl Link) -> Result<[u32; 3]> {
     let start = Instant::now();
     for _ in 0..4 {
         usb.send(Packet(TEST, vec![]))?;
@@ -60,7 +71,7 @@ fn handshake(b: &Bus, usb: &mut Usb) -> Result<[u32; 3]> {
     }
     anyhow::bail!("No v1 handshake after {} ms", start.elapsed().as_millis())
 }
-fn configure(b: &Bus, usb: &mut Usb, fw: [u32; 3], theme: &mut Theme) -> Result<()> {
+fn configure(b: &Bus, usb: &mut impl Link, fw: [u32; 3], theme: &mut Theme) -> Result<()> {
     let cfg = b.get().cfg.clone();
     usb.send(Packet(SETTINGS, cfg.settings.pack(fw)))?;
     theme.sync(fw, cfg.device_theme_id);
@@ -68,7 +79,7 @@ fn configure(b: &Bus, usb: &mut Usb, fw: [u32; 3], theme: &mut Theme) -> Result<
 }
 type Icons = VecDeque<(u8, Arc<Vec<u8>>)>;
 fn icons(
-    usb: &mut Usb,
+    usb: &mut impl Link,
     rows: &[Row],
     s: &Selection,
     cache: &mut Icons,
@@ -109,7 +120,7 @@ fn icons(
 }
 fn connected(
     b: &Bus,
-    usb: &mut Usb,
+    usb: &mut impl Link,
     fw: [u32; 3],
     rx: &Receiver<Device>,
 ) -> Result<Option<updates::Image>> {
@@ -127,8 +138,8 @@ fn connected(
     {
         let mut d = b.get();
         d.fw = Some(fw);
-        d.port = Some(usb.port.clone());
-        d.link = format!("{} · connected", usb.port.name);
+        d.port = Some(usb.port().clone());
+        d.link = format!("{} · connected", usb.port().name);
         if let Some(expected) = d.update.expected.take() {
             d.update.finish(if expected == [0, 0, 0] {
                 "Manual image · board reconnected, check version"
@@ -178,7 +189,7 @@ fn connected(
                     usb.send(Packet(LED, data))?
                 }
                 Device::Flash(img) => {
-                    if usb.port != img.port {
+                    if usb.port() != &img.port {
                         b.get().update.finish("Connected device changed");
                         continue;
                     }
@@ -194,6 +205,11 @@ fn connected(
             });
         rows = next;
         if changed {
+            // Mirror a changed Windows default while editing an endpoint. Keep
+            // the navigation cursor intact while the user is browsing.
+            if sel.mode<=2 && sel.states[sel.mode as usize]==1 {
+                if let Some(r)=rows.iter().find(|r|r.kind==sel.mode&&r.default){sel.current=Some(r.key.clone())}
+            }
             batch(usb, sel.sync(&rows, None, false))?;
             next_icons = 0
         }
@@ -345,4 +361,53 @@ pub fn run(b: Bus, rx: Receiver<Device>) {
             }
         }
     }
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ use crate::runtime::Runtime;
+ use vunmix_core::{config::Store,mixer::Action};
+ use std::sync::mpsc;
+ struct Board{port:device::Port,tx:Vec<Packet>,step:usize}
+ impl Link for Board{
+ fn port(&self)->&device::Port{&self.port}
+ fn send(&mut self,p:Packet)->Result<()>{
+ let encoded=p.encode()?;
+ assert_eq!(Parser::default().feed(&encoded),vec![p.clone()]);
+ self.tx.push(p);Ok(())
+ }
+ fn poll(&mut self)->Result<Vec<Packet>>{
+ self.step+=1;
+ match self.step{
+ 1=>Ok(vec![Packet(TEST,b"0.5.3;P=1".to_vec())]),
+ 2=>Ok(vec![Packet(OK,vec![]),Packet(INFO,vec![3,0,1,1,1]),Packet(VOLUME,vec![1,100]),Packet(VOLUME,vec![3,81])]),
+ 3=>Ok(vec![Packet(EXT,vec![1,0,0,0,255,255,2])]),
+ _=>anyhow::bail!("USB cable pulled")
+ }
+ }
+ }
+ #[test]
+ fn replay_one_hundred_sessions(){
+ let dir=std::env::temp_dir().join(format!("vunmix-wire-{}",std::process::id()));
+ std::fs::create_dir_all(&dir).unwrap();
+ let rt=Runtime::start(Store(dir.clone()),true).unwrap();let mut b=rt.bus.clone();
+ let (audio,ar)=mpsc::channel();b.audio=audio;
+ let (_device,dr)=mpsc::channel();
+ {let mut d=b.get();d.cfg.device_theme_id=Some(15);d.cfg.settings.clock_style=15;
+ d.rows=(1..=3).map(|id|Row{kind:id,key:format!("key-{id}"),name:format!("source-{id}"),default:id==1,id,..Row::default()}).collect();}
+ for i in 0..100{
+ let mut usb=Board{port:device::Port{name:format!("COM{}",i+1),known:true,serial:"123".into()},tx:vec![],step:0};
+ let fw=handshake(&b,&mut usb).unwrap();
+ assert_eq!(fw,[0,5,3]);
+ assert!(connected(&b,&mut usb,fw,&dr).is_err());
+ assert_eq!(usb.tx[0].0,TEST);assert_eq!(usb.tx[1].0,OK);
+ assert_eq!(usb.tx[2].0,SETTINGS);assert_eq!(usb.tx[2].1.len(),19);
+ assert!(usb.tx.iter().any(|p|p==&Packet(EXT,vec![1,15,2,0])));
+ let Audio::Apply(Action::Level(key,level,mute),Some(epoch))=ar.try_recv().unwrap()else{panic!("expected audio action")};
+ assert_eq!((key.as_str(),level,mute,epoch),("key-3",Some(81),Some(false),b.epoch()));
+ assert!(ar.try_recv().is_err());
+ b.generation.fetch_add(1,Ordering::AcqRel);
+ }
+ std::fs::remove_dir_all(dir).unwrap()
+ }
 }

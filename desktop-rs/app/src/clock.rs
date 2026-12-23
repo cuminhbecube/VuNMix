@@ -1,85 +1,190 @@
 // Native 320 × 240 preview. Glyph metrics and the packed LVGL masks are
 // shared with firmware 0.5.3. See licenses/clock-preview-fonts.txt.
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Deserialize;
-use std::{collections::HashMap,io::Read,sync::OnceLock};
-use base64::{Engine,engine::general_purpose::STANDARD};
+use std::{collections::HashMap, io::Read, sync::OnceLock};
 
-#[derive(Default,Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(default)]
-struct Font{
- line_height:i32,base_line:i32,bpp:usize,glyphs:HashMap<u8,[i32;6]>,bitmap:String,
- kern_left:Vec<usize>,kern_right:Vec<usize>,kern_right_count:usize,kern_values:Vec<i32>,kern_scale:i32,
- #[serde(skip)] data:Vec<u8>,
+struct Font {
+    line_height: i32,
+    base_line: i32,
+    bpp: usize,
+    glyphs: HashMap<u8, [i32; 6]>,
+    bitmap: String,
+    kern_left: Vec<usize>,
+    kern_right: Vec<usize>,
+    kern_right_count: usize,
+    kern_values: Vec<i32>,
+    kern_scale: i32,
+    #[serde(skip)]
+    data: Vec<u8>,
 }
-fn font(id:i32)->&'static Font{
- static F:OnceLock<HashMap<String,Font>>=OnceLock::new();
- let fonts=F.get_or_init(||{
- let packed=STANDARD.decode(include_str!("../fonts.zlib.b64").trim()).unwrap();
- let mut json=Vec::new();flate2::read::ZlibDecoder::new(packed.as_slice()).read_to_end(&mut json).unwrap();
- let mut f:HashMap<String,Font>=serde_json::from_slice(&json).unwrap();
- for v in f.values_mut(){v.data=STANDARD.decode(&v.bitmap).unwrap()}f
- });
- &fonts[&if id==90{"dseg90".to_owned()}else{id.to_string()}]
+fn font(id: i32) -> &'static Font {
+    static F: OnceLock<HashMap<String, Font>> = OnceLock::new();
+    let fonts = F.get_or_init(|| {
+        let packed = STANDARD
+            .decode(include_str!("../fonts.zlib.b64").trim())
+            .unwrap();
+        let mut json = Vec::new();
+        flate2::read::ZlibDecoder::new(packed.as_slice())
+            .read_to_end(&mut json)
+            .unwrap();
+        let mut f: HashMap<String, Font> = serde_json::from_slice(&json).unwrap();
+        for v in f.values_mut() {
+            v.data = STANDARD.decode(&v.bitmap).unwrap()
+        }
+        f
+    });
+    &fonts[&if id == 90 {
+        "dseg90".to_owned()
+    } else {
+        id.to_string()
+    }]
 }
-struct Canvas{pixels:Vec<u8>,offset:(i32,i32)}
-fn rgb(c:u32)->[u8;3]{[(c>>16)as u8,(c>>8)as u8,c as u8]}
-impl Canvas{
- fn point(&mut self,x:i32,y:i32,c:u32,a:u32){
- let (x,y)=(x+self.offset.0,y+self.offset.1);
- if !(0..320).contains(&x)||!(0..240).contains(&y){return}
- let n=(y*320+x)as usize*3;
- for (p,t) in self.pixels[n..n+3].iter_mut().zip(rgb(c)){*p=((t as u32*a+*p as u32*(255-a)+127)/255) as u8}
- }
- fn rect(&mut self,x:i32,y:i32,w:i32,h:i32,r:i32,c:u32){
- for j in 0..h{for i in 0..w{
- let dx=(r-1-i.min(w-1-i)).max(0);let dy=(r-1-j.min(h-1-j)).max(0);
- if dx*dx+dy*dy<=r*r{self.point(x+i,y+j,c,255)}
- }}
- }
- fn line(&mut self,x:i32,y:i32,u:i32,v:i32,width:i32,c:u32){
- let n=(u-x).abs().max((v-y).abs()).max(1);
- for i in 0..=n{self.rect(x+i*(u-x)/n-width/2,y+i*(v-y)/n-width/2,width,width,width/2,c)}
- }
- // Alignment code uses horizontal and vertical anchors in half-extents.
- fn text(&mut self,s:&str,size:i32,c:u32,x:i32,y:i32,anchor:(i32,i32),spacing:i32){
- let f=font(size);
- let mut pen=0;let mut glyphs=vec![];
- for (i,ch) in s.bytes().enumerate(){
- let Some(&g)=f.glyphs.get(&ch)else{continue};
- glyphs.push((pen,g));
- let mut adv=g[1];
- if let Some(next)=s.as_bytes().get(i+1){
- if let (Some(&l),Some(&r))=(f.kern_left.get(ch as usize-31),f.kern_right.get(*next as usize-31)){
- if l>0&&r>0{adv+=(f.kern_values[(l-1)*f.kern_right_count+r-1]*f.kern_scale)>>4}
- }
- }
- pen+=((adv+8)>>4)+spacing
- }
- let width=pen-spacing;
- let left=x-if anchor.0==3{(width+1)/2}else{width*anchor.0/2};
- let top=y-f.line_height*anchor.1/2;
- for (start,[offset,_,w,h,ox,oy]) in glyphs{
- let mask=(1u32<<f.bpp)-1;
- for j in 0..h{for i in 0..w{
- let bit=(j*w+i)as usize*f.bpp;
- let v=(f.data[offset as usize+bit/8]>>(8-f.bpp-bit%8))as u32 &mask;
- if v!=0{self.point(left+start+ox+i,top+f.line_height-f.base_line-h-oy+j,c,v*255/mask)}
- }}
- }
- }
- fn center(&mut self,s:&str,size:i32,c:u32,x:i32,y:i32){self.text(s,size,c,x,y,(1,1),0)}
- fn art(&mut self,s:&str,size:i32,c:u32,x:i32,y:i32){self.text(s,size,c,x,y,(3,0),0)}
+struct Canvas {
+    pixels: Vec<u8>,
+    offset: (i32, i32),
 }
-pub fn render(style:usize,h:i32,m:i32,s:i32)->Vec<u8>{
- let bg=[0x000000,0x141218,0x0B0B0D,0x090B10,0x080D19,0x0A1015,0x030A05,0x17211C,0x100C08,0x10171D,0x090E29,0x060806,0x111820,0x090F14,0x080F19,0x101018];
- let mut a=Canvas{pixels:rgb(bg[style]).repeat(320*240),offset:(0,0)};
- let hm=format!("{h:02}:{m:02}");let time=format!("{hm}:{s:02}");
- let d=[h/10,h%10,m/10,m%10,s/10,s%10];
- if style>=8{
- a.text(["NIXIE","WORD CLOCK","PIXEL ART","DOT MATRIX","CLOCKCLOCK","BARCODE","POLYGON","MATH CLOCK"][style-8],12,0x9ab2ca,160,12,(1,0),0);
- a.text(&format!("{time} / 24H"),14,0xa0b7c7,160,228,(1,2),0);a.offset=(16,42)
- }
- match style{
+fn rgb(c: u32) -> [u8; 3] {
+    [(c >> 16) as u8, (c >> 8) as u8, c as u8]
+}
+impl Canvas {
+    fn point(&mut self, x: i32, y: i32, c: u32, a: u32) {
+        let (x, y) = (x + self.offset.0, y + self.offset.1);
+        if !(0..320).contains(&x) || !(0..240).contains(&y) {
+            return;
+        }
+        let n = (y * 320 + x) as usize * 3;
+        for (p, t) in self.pixels[n..n + 3].iter_mut().zip(rgb(c)) {
+            *p = ((t as u32 * a + *p as u32 * (255 - a) + 127) / 255) as u8
+        }
+    }
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, c: u32) {
+        for j in 0..h {
+            for i in 0..w {
+                let dx = (r - 1 - i.min(w - 1 - i)).max(0);
+                let dy = (r - 1 - j.min(h - 1 - j)).max(0);
+                if dx * dx + dy * dy <= r * r {
+                    self.point(x + i, y + j, c, 255)
+                }
+            }
+        }
+    }
+    fn line(&mut self, x: i32, y: i32, u: i32, v: i32, width: i32, c: u32) {
+        let n = (u - x).abs().max((v - y).abs()).max(1);
+        for i in 0..=n {
+            self.rect(
+                x + i * (u - x) / n - width / 2,
+                y + i * (v - y) / n - width / 2,
+                width,
+                width,
+                width / 2,
+                c,
+            )
+        }
+    }
+    // Alignment code uses horizontal and vertical anchors in half-extents.
+    fn text(
+        &mut self,
+        s: &str,
+        size: i32,
+        c: u32,
+        x: i32,
+        y: i32,
+        anchor: (i32, i32),
+        spacing: i32,
+    ) {
+        let f = font(size);
+        let mut pen = 0;
+        let mut glyphs = vec![];
+        for (i, ch) in s.bytes().enumerate() {
+            let Some(&g) = f.glyphs.get(&ch) else {
+                continue;
+            };
+            glyphs.push((pen, g));
+            let mut adv = g[1];
+            if let Some(next) = s.as_bytes().get(i + 1) {
+                if let (Some(&l), Some(&r)) = (
+                    f.kern_left.get(ch as usize - 31),
+                    f.kern_right.get(*next as usize - 31),
+                ) {
+                    if l > 0 && r > 0 {
+                        adv += (f.kern_values[(l - 1) * f.kern_right_count + r - 1] * f.kern_scale)
+                            >> 4
+                    }
+                }
+            }
+            pen += ((adv + 8) >> 4) + spacing
+        }
+        let width = pen - spacing;
+        let left = x - if anchor.0 == 3 {
+            (width + 1) / 2
+        } else {
+            width * anchor.0 / 2
+        };
+        let top = y - f.line_height * anchor.1 / 2;
+        for (start, [offset, _, w, h, ox, oy]) in glyphs {
+            let mask = (1u32 << f.bpp) - 1;
+            for j in 0..h {
+                for i in 0..w {
+                    let bit = (j * w + i) as usize * f.bpp;
+                    let v =
+                        (f.data[offset as usize + bit / 8] >> (8 - f.bpp - bit % 8)) as u32 & mask;
+                    if v != 0 {
+                        self.point(
+                            left + start + ox + i,
+                            top + f.line_height - f.base_line - h - oy + j,
+                            c,
+                            v * 255 / mask,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    fn center(&mut self, s: &str, size: i32, c: u32, x: i32, y: i32) {
+        self.text(s, size, c, x, y, (1, 1), 0)
+    }
+    fn art(&mut self, s: &str, size: i32, c: u32, x: i32, y: i32) {
+        self.text(s, size, c, x, y, (3, 0), 0)
+    }
+}
+pub fn render(style: usize, h: i32, m: i32, s: i32) -> Vec<u8> {
+    let bg = [
+        0x000000, 0x141218, 0x0B0B0D, 0x090B10, 0x080D19, 0x0A1015, 0x030A05, 0x17211C, 0x100C08,
+        0x10171D, 0x090E29, 0x060806, 0x111820, 0x090F14, 0x080F19, 0x101018,
+    ];
+    let mut a = Canvas {
+        pixels: rgb(bg[style]).repeat(320 * 240),
+        offset: (0, 0),
+    };
+    let hm = format!("{h:02}:{m:02}");
+    let time = format!("{hm}:{s:02}");
+    let d = [h / 10, h % 10, m / 10, m % 10, s / 10, s % 10];
+    if style >= 8 {
+        a.text(
+            [
+                "NIXIE",
+                "WORD CLOCK",
+                "PIXEL ART",
+                "DOT MATRIX",
+                "CLOCKCLOCK",
+                "BARCODE",
+                "POLYGON",
+                "MATH CLOCK",
+            ][style - 8],
+            12,
+            0x9ab2ca,
+            160,
+            12,
+            (1, 0),
+            0,
+        );
+        a.text(&format!("{time} / 24H"), 14, 0xa0b7c7, 160, 228, (1, 2), 0);
+        a.offset = (16, 42)
+    }
+    match style{
  0=>{a.center(&format!("{h:02}"),90,0x06b6d4,75,118);if s%2==0{a.center(":",90,0x06b6d4,160,113)}
  a.center(&format!("{m:02}"),90,0x06b6d4,245,118);a.text("VuNMix Studio",12,0xcbc4d2,160,232,(1,2),0)}
  1=>{a.text(&hm,90,0xf5f7fa,160,104,(1,1),2);a.center(&format!("SECONDS  {s:02}"),16,0x8c939d,160,178);a.text("VUNMIX  /  CLOCK",10,0x06b6d4,160,16,(1,0),2)}
@@ -138,18 +243,51 @@ pub fn render(style:usize,h:i32,m:i32,s:i32)->Vec<u8>{
  _=>for (y,t,v,c) in [(0,"HOURS",h,0xb3b9ff),(78,"MINUTES",m,0xefc589)]{
  a.art(t,12,0x7e85a6,144,y);let f=if v%2==0{format!("{} x 2",v/2)}else{format!("{} - 7",v+7)};a.art(&f,36,c,144,y+21)}
  }
- a.pixels
+    a.pixels
 }
-const DIGITS:[[i32;7];10]=[[14, 17, 19, 21, 25, 17, 14], [4, 12, 4, 4, 4, 4, 14], [14, 17, 1, 2, 4, 8, 31], [30, 1, 1, 14, 1, 1, 30], [2, 6, 10, 18, 31, 2, 2], [31, 16, 16, 30, 1, 1, 30], [14, 16, 16, 30, 17, 17, 14], [31, 1, 2, 4, 8, 8, 8], [14, 17, 17, 14, 17, 17, 14], [14, 17, 17, 15, 1, 1, 14]];
-const HANDS:[[usize;6];10]=[[7, 17, 2, 2, 1, 3], [24, 2, 24, 2, 24, 2], [6, 17, 11, 3, 1, 18], [6, 17, 6, 17, 6, 3], [2, 2, 1, 17, 24, 2], [7, 18, 1, 17, 6, 3], [7, 18, 7, 17, 1, 3], [6, 17, 24, 2, 24, 2], [7, 17, 1, 3, 1, 3], [7, 17, 1, 17, 6, 3]];
+const DIGITS: [[i32; 7]; 10] = [
+    [14, 17, 19, 21, 25, 17, 14],
+    [4, 12, 4, 4, 4, 4, 14],
+    [14, 17, 1, 2, 4, 8, 31],
+    [30, 1, 1, 14, 1, 1, 30],
+    [2, 6, 10, 18, 31, 2, 2],
+    [31, 16, 16, 30, 1, 1, 30],
+    [14, 16, 16, 30, 17, 17, 14],
+    [31, 1, 2, 4, 8, 8, 8],
+    [14, 17, 17, 14, 17, 17, 14],
+    [14, 17, 17, 15, 1, 1, 14],
+];
+const HANDS: [[usize; 6]; 10] = [
+    [7, 17, 2, 2, 1, 3],
+    [24, 2, 24, 2, 24, 2],
+    [6, 17, 11, 3, 1, 18],
+    [6, 17, 6, 17, 6, 3],
+    [2, 2, 1, 17, 24, 2],
+    [7, 18, 1, 17, 6, 3],
+    [7, 18, 7, 17, 1, 3],
+    [6, 17, 24, 2, 24, 2],
+    [7, 17, 1, 3, 1, 3],
+    [7, 17, 1, 17, 6, 3],
+];
 #[test]
-fn all_clock_previews(){
- let out=std::env::var_os("VUNMIX_PREVIEWS").map(std::path::PathBuf::from);
- for (h,m,s) in [(0,0,0),(10,24,36),(17,59,1),(23,59,59)]{
- for id in 0..16{
- let img=render(id,h,m,s);
- assert_eq!(img.len(),320*240*3);assert!(img.iter().any(|p|*p>128));
- if let Some(dir)=&out{std::fs::create_dir_all(dir).unwrap();image::save_buffer(dir.join(format!("{id}-{h}-{m}-{s}.png")),&img,320,240,image::ColorType::Rgb8).unwrap()}
- }
- }
+fn all_clock_previews() {
+    let out = std::env::var_os("VUNMIX_PREVIEWS").map(std::path::PathBuf::from);
+    for (h, m, s) in [(0, 0, 0), (10, 24, 36), (17, 59, 1), (23, 59, 59)] {
+        for id in 0..16 {
+            let img = render(id, h, m, s);
+            assert_eq!(img.len(), 320 * 240 * 3);
+            assert!(img.iter().any(|p| *p > 128));
+            if let Some(dir) = &out {
+                std::fs::create_dir_all(dir).unwrap();
+                image::save_buffer(
+                    dir.join(format!("{id}-{h}-{m}-{s}.png")),
+                    &img,
+                    320,
+                    240,
+                    image::ColorType::Rgb8,
+                )
+                .unwrap()
+            }
+        }
+    }
 }

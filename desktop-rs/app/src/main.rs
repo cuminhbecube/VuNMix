@@ -1,11 +1,11 @@
 #![windows_subsystem = "windows"]
-mod ui;
 mod assets;
-mod tray;
 mod clock;
 mod obs;
 mod runtime;
 mod transport;
+mod tray;
+mod ui;
 mod updates;
 use std::{
     fs::{self, OpenOptions},
@@ -55,7 +55,7 @@ fn run() -> anyhow::Result<()> {
     let smoke = std::env::args().any(|s| s == "--smoke-test");
     let rt = runtime::Runtime::start(store, smoke)?;
     log::info!("{}", rt.bus.report());
-    ui::launch(rt,smoke)
+    ui::launch(rt, smoke)
 }
 fn main() {
     if let Err(e) = run() {

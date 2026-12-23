@@ -28,6 +28,7 @@ jobs:
           cache-on-failure: true
       - run: python core/tests/generate.py --check
       - run: cargo fmt --all
+      - run: cargo metadata --format-version 1 --filter-platform x86_64-pc-windows-msvc > $null
       - uses: actions/upload-artifact@v4
         with:
           name: rust-dependencies
@@ -40,7 +41,7 @@ jobs:
       - run: cargo check --all-targets --locked
       - name: Fetch immutable firmware test fixture
         run: |
-          curl.exe -fsSL --retry 3 -o reference.bin https://github.com/cuminhbecube/VuNMix/releases/download/v0.5.3/VuNMix-Firmware-0.5.3.bin
+          curl.exe -fsSL --max-time 45 --retry 3 -o reference.bin https://github.com/cuminhbecube/VuNMix/releases/download/v0.5.3/VuNMix-Firmware-0.5.3.bin
           if ($LASTEXITCODE) { throw "Firmware reference unavailable" }
           "VUNMIX_REFERENCE=$pwd/reference.bin" | Out-File $env:GITHUB_ENV -Append
       - run: cargo test --workspace --locked
