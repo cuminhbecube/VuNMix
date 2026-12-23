@@ -38,6 +38,7 @@ class ArchitectureBoundaryTests(unittest.TestCase):
             "DisplayThemeShell.inc",
             "DisplayShellLifecycle.inc",
             "DisplayStandalone.inc",
+            "DisplayInputTest.inc",
             "DisplayHealth.inc",
             "DisplayClockStyles.inc",
             "DisplayClockArtHelpers.inc",

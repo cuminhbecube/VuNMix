@@ -5,6 +5,7 @@
 #include "modules/DisplayThemeShell.inc"
 #include "modules/DisplayShellLifecycle.inc"
 #include "modules/DisplayStandalone.inc"
+#include "modules/DisplayInputTest.inc"
 #include "modules/DisplayHealth.inc"
 #include "modules/DisplayClockStyles.inc"
 #include "modules/DisplayClockArtHelpers.inc"
