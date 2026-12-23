@@ -27,6 +27,7 @@ enum class Command : int8_t
     MEDIA_INFO,
     MEDIA_CONTROL,
     UI_THEME = 23,
+    UI_THEME_EXT = 24,
     LED_PREVIEW = 25
 };
 

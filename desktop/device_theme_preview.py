@@ -9,6 +9,7 @@ from protocol import DeviceTheme
 THEME_PREVIEW_SIZE = (320, 240)
 THEME_ASSET_NAMES = (
     "classic", "windows_dark", "studio", "paper", "orbit", "pixel", "blocks", "terminal",
+    "focus", "fader", "cassette", "dot_grid", "duo", "scope", "dial", "queue",
 )
 
 
@@ -23,6 +24,17 @@ def _native_frame(theme_id: int):
         return image.copy()
 
 
-def load_theme_preview(theme_id: int) -> Image.Image:
+THEME_SCENES = ("Output", "Input", "App", "Game", "Health", "Select", "Offline")
+
+
+def load_theme_preview(theme_id: int, scene="Output") -> Image.Image:
     """Return an independent 320×240 RGB sample; never a live device capture."""
-    return _native_frame(int(DeviceTheme(theme_id))).copy()
+    theme_id = int(DeviceTheme(theme_id))
+    index = THEME_SCENES.index(scene)
+    if not index:
+        return _native_frame(theme_id).copy()
+    filename = f"assets/device_themes/{THEME_ASSET_NAMES[theme_id]}_scenes.png"
+    with Image.open(resource_path(filename)) as sheet:
+        if sheet.size != (320, 240 * (len(THEME_SCENES) - 1)) or sheet.mode != "RGB":
+            raise ValueError(f"Invalid native device scenes: {filename}")
+        return sheet.crop((0, (index - 1) * 240, 320, index * 240))

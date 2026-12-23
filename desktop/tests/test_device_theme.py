@@ -20,7 +20,7 @@ from protocol import (Command, DeviceSettings, DeviceTheme, DEVICE_THEME_NAMES,
 class ThemeProtocolAndConfigTests(unittest.TestCase):
     def test_ids_and_directional_wire_layout_are_exact(self):
         self.assertEqual(int(Command.UI_THEME), 23)
-        self.assertEqual([int(theme) for theme in DeviceTheme], list(range(8)))
+        self.assertEqual([int(theme) for theme in DeviceTheme], list(range(16)))
         self.assertEqual(ThemeRequest(ThemeOperation.SET, 7, 0x1234).pack(), b'\x01\x07\x34\x12')
         reply = ThemeResponse(0x1234, ThemeStatus.SAVED_DEFERRED, 7, 255)
         self.assertEqual(reply.pack(), b'\x34\x12\x01\x07\xff\x01')
@@ -30,7 +30,7 @@ class ThemeProtocolAndConfigTests(unittest.TestCase):
                 ThemeResponse.unpack(payload)
 
     def test_missing_or_invalid_theme_does_not_reset_legacy_preferences(self):
-        for value in (None, -1, 8, 99, True, '3', 2.5):
+        for value in (None, -1, 16, 99, True, '3', 2.5):
             config = AppConfig._from_dict({'device_theme_id': value,
                                          'settings': {'clock_style': 15, 'led_brightness': 73}})
             self.assertIsNone(config.device_theme_id)
@@ -43,7 +43,7 @@ class ThemeProtocolAndConfigTests(unittest.TestCase):
             for clock in range(16):
                 settings = DeviceSettings(clock_style=clock, sleep_enabled=False)
                 baseline = settings.pack()
-                for theme in range(8):
+                for theme in range(16):
                     config = AppConfig(device_theme_id=theme, device_settings=settings)
                     config.save(path)
                     loaded = AppConfig.load(path)
@@ -56,7 +56,7 @@ class ThemeProtocolAndConfigTests(unittest.TestCase):
     def test_native_preview_assets_are_distinct_valid_and_independent(self):
         manifest = json.loads((DESKTOP / 'assets/device_themes/manifest.json').read_text())
         self.assertEqual(manifest['resolution'], [320, 240])
-        self.assertEqual([entry['id'] for entry in manifest['themes']], list(range(8)))
+        self.assertEqual([entry['id'] for entry in manifest['themes']], list(range(16)))
         pixels = set()
         for entry in manifest['themes']:
             theme = entry['id']
@@ -66,11 +66,14 @@ class ThemeProtocolAndConfigTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(data).hexdigest(), entry['sha256'])
             frame = load_theme_preview(theme)
             self.assertEqual((frame.size, frame.mode), ((320, 240), 'RGB'))
+            for scene in ("Input", "App", "Game", "Health", "Select", "Offline"):
+                sample = load_theme_preview(theme, scene)
+                self.assertEqual((sample.size, sample.mode), ((320, 240), "RGB"))
             original = frame.tobytes()
             pixels.add(hashlib.sha256(original).hexdigest())
             frame.paste('red', (0, 0, 320, 240))
             self.assertEqual(load_theme_preview(theme).tobytes(), original)
-        self.assertEqual(len(pixels), 8)
+        self.assertEqual(len(pixels), 16)
 
 
 class ThemeTransactionTests(unittest.TestCase):
@@ -174,6 +177,20 @@ class ThemeTransactionTests(unittest.TestCase):
         self.assertEqual(self.sync.snapshot().phase, 'unsupported')
         self.assertEqual(self.sync.snapshot().desired_id, 7)
         self.assertEqual(len(self.sent), 1)
+
+    def test_extended_request_and_legacy_mask(self):
+        self.sync.set_desired(15)
+        self.sync.connected(18, extended=True)
+        query = self.sync.poll()
+        self.assertEqual(query.operation, ThemeOperation.QUERY)
+        self.assertTrue(self.reply(query, 0, generation=18, mask=65535, schema=2))
+        write = self.sync.poll()
+        self.assertEqual(write.theme_id, 15)
+        self.assertTrue(self.reply(write, 15, generation=18, mask=65535, schema=2))
+        self.sync.connected(19)
+        legacy = self.sync.poll()
+        self.assertTrue(self.reply(legacy, 7, generation=19))
+        self.assertIsNone(self.sync.poll())
 
     def test_unknown_schema_disables_only_the_optional_feature(self):
         self.sync.connected(7)

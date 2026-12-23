@@ -5,6 +5,7 @@
 #include "VideoPlayer.h"
 #include "Communications.h"
 #include "DeviceThemeControl.h"
+#include "ui/ThemeRenderer.h"
 #include "LedPreview.h"
 #include "Input.h"
 #include <Adafruit_NeoPixel.h>
@@ -160,19 +161,22 @@ void loop()
     }
 
     Command command = Communications::Read();
+    if (command == Command::METER_LEVEL && Display::DeviceTheme() == 13 && !g_ClockMode && !g_DisplayAsleep)
+        ThemeUI::RecordMeter(g_MeterData.current);
+    const bool extendedTheme = command == Command::UI_THEME_EXT;
     g_DisplayDirty = g_DisplayDirty || (command != Command::NONE && command != Command::ERROR
-                                      && command != Command::UI_THEME);
+                                      && command != Command::UI_THEME && !extendedTheme && command != Command::LED_PREVIEW);
 
     bool themeReplyPending = false;
     uint16_t themeRequestId = 0;
     DeviceThemeProtocol::Status themeStatus = DeviceThemeProtocol::Status::FAILED;
-    if (command == Command::UI_THEME) {
+    if (command == Command::UI_THEME || extendedTheme) {
         DeviceThemeProtocol::Request request = {};
         if (Communications::TakeDeviceThemeRequest(request)) {
             const auto prepared = DeviceThemeControl::Prepare(
                 request, Display::DeviceTheme(), g_ClockMode || g_DisplayAsleep,
                 [](uint8_t theme) { return Display::SetDeviceTheme(theme); },
-                [](uint8_t theme) { return preferences.putUChar("ui_theme", theme) == 1; }
+                [](uint8_t theme) { return preferences.putUChar("ui_theme", theme) == 1; }, extendedTheme
             );
             themeReplyPending = true;
             themeRequestId = request.requestId;
@@ -305,7 +309,7 @@ void loop()
             else
                 themeStatus = DeviceThemeProtocol::Status::APPLIED;
         }
-        Communications::SendDeviceThemeStatus(themeRequestId, themeStatus, Display::DeviceTheme());
+        Communications::SendDeviceThemeStatus(themeRequestId, themeStatus, Display::DeviceTheme(), extendedTheme);
     }
 
     // Update lighting at 50 Hz. Meter data arrives slower from Windows, so

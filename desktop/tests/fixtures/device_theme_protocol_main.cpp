@@ -49,11 +49,11 @@ static void controlChecks() {
         g_Settings.clockStyleHigh = (clock >> 3) & 1;
         const DeviceSettings before = g_Settings;
         for (unsigned deferred = 0; deferred < 2; ++deferred) {
-            for (unsigned theme = 0; theme < 8; ++theme) {
+            for (unsigned theme = 0; theme < 16; ++theme) {
                 selectedTheme = 2; writes = selections = 0;
                 const Request request = {1, static_cast<uint8_t>(theme), 0x1234};
                 const auto result = DeviceThemeControl::Prepare(
-                    request, selectedTheme, deferred, selectTheme, persistTheme);
+                    request, selectedTheme, deferred, selectTheme, persistTheme, true);
                 assert(result.status == (deferred ? Status::SAVED_DEFERRED : Status::APPLIED));
                 assert(result.render == (!deferred && theme != 2));
                 assert(selectedTheme == theme);
@@ -102,14 +102,15 @@ int main(int argc, char** argv) {
     for (unsigned step = 0; step < 128; ++step) {
         const Command command = Communications::Read();
         if (command == Command::NONE && !Serial.available()) break;
-        if (command == Command::UI_THEME) {
+        const bool extended = command == Command::UI_THEME_EXT;
+        if (command == Command::UI_THEME || extended) {
             Request request = {};
             assert(Communications::TakeDeviceThemeRequest(request));
             Request duplicate = {};
             assert(!Communications::TakeDeviceThemeRequest(duplicate));
             const auto result = DeviceThemeControl::Prepare(
-                request, selectedTheme, deferred, selectTheme, persistTheme);
-            Communications::SendDeviceThemeStatus(request.requestId, result.status, selectedTheme);
+                request, selectedTheme, deferred, selectTheme, persistTheme, extended);
+            Communications::SendDeviceThemeStatus(request.requestId, result.status, selectedTheme, extended);
             ++themeRequests;
         }
     }

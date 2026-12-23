@@ -42,7 +42,9 @@ class HardwareStateMixin:
 
     def _on_hw_message(self, cmd: Command, payload: bytes):
         """Process a message received from hardware."""
-        if cmd == Command.UI_THEME:
+        if cmd in (Command.UI_THEME, Command.UI_THEME_EXT):
+            if len(payload) != (7 if cmd == Command.UI_THEME_EXT else 6):
+                return
             if getattr(self, "theme_sync", None) is not None:
                 self.theme_sync.handle_response(payload, self.serial.connection_generation)
         elif cmd == Command.SESSION_INFO:

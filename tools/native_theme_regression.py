@@ -43,7 +43,11 @@ FONT_FILES = tuple("src/" + name for name in (
 IMMUTABLE_FILES = tuple("src/ui/modules/" + name for name in CLOCK_FILES) + FONT_FILES
 THEMES = (("classic", "Classic"), ("windows_dark", "Windows Dark"),
           ("studio", "Studio"), ("paper", "Paper"), ("orbit", "Orbit"),
-          ("pixel", "Pixel"), ("blocks", "Blocks"), ("terminal", "Terminal"))
+          ("pixel", "Pixel"), ("blocks", "Blocks"), ("terminal", "Terminal"),
+          ("focus", "Focus"), ("fader", "Fader"), ("cassette", "Cassette"),
+          ("dot_grid", "Dot Grid"), ("duo", "Duo"), ("scope", "Scope"),
+          ("dial", "Dial"), ("queue", "Queue"))
+EXTRA_SCENES = ("input-muted", "apps", "game", "health", "select", "offline")
 PREVIEWS = ROOT / "desktop/assets/device_themes"
 
 
@@ -209,11 +213,11 @@ def rgb565_pixels(raw: bytes) -> bytes:
     return bytes(rgb)
 
 
-def write_png(path: Path, pixels: bytes) -> None:
+def write_png(path: Path, pixels: bytes, height=240) -> None:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    scanlines = b"".join(b"\0" + pixels[y * 960:(y + 1) * 960] for y in range(240))
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 320, 240, 8, 2, 0, 0, 0))
+    scanlines = b"".join(b"\0" + pixels[y * 960:(y + 1) * 960] for y in range(height))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 320, height, 8, 2, 0, 0, 0))
                      + chunk(b"IDAT", zlib.compress(scanlines, 9)) + chunk(b"IEND", b""))
 
 
@@ -224,7 +228,7 @@ def export_capture_images(directory: Path) -> None:
         path.with_suffix(".ppm").write_bytes(b"P6\n320 240\n255\n" + pixels)
 
 
-def read_png_pixels(path: Path) -> bytes:
+def read_png_pixels(path: Path, height=240) -> bytes:
     """Decode the shipped RGB8 preview without requiring Pillow on firmware CI."""
     encoded = path.read_bytes()
     if encoded[:8] != b"\x89PNG\r\n\x1a\n":
@@ -244,15 +248,19 @@ def read_png_pixels(path: Path) -> bytes:
         position += length + 12
         if kind == b"IEND":
             break
-    if header != (320, 240, 8, 2, 0, 0, 0):
+    if header != (320, height, 8, 2, 0, 0, 0):
         raise AssertionError("Preview must be 320x240 RGB8, noninterlaced: " + str(path))
     scanlines = zlib.decompress(payload)
-    if len(scanlines) != 240 * 961:
+    if len(scanlines) != height * 961:
         raise AssertionError("Unexpected PNG scanline size")
     pixels = bytearray()
     previous = bytearray(960)
-    for y in range(240):
+    for y in range(height):
         mode = scanlines[y * 961]
+        if not mode:
+            previous = bytearray(scanlines[y * 961 + 1:(y + 1) * 961])
+            pixels.extend(previous)
+            continue
         row = bytearray(scanlines[y * 961 + 1:(y + 1) * 961])
         if mode > 4:
             raise AssertionError("Invalid PNG scanline filter")
@@ -285,6 +293,11 @@ def rendering_sources() -> dict[str, str]:
     return {p.relative_to(ROOT).as_posix(): sha(p, normalized_text=True) for p in sorted(paths)}
 
 
+def scene_pixels(output, index):
+    return b"".join(rgb565_pixels((output / f"theme-{index}-{scene}.rgb565").read_bytes())
+                    for scene in EXTRA_SCENES)
+
+
 def export_previews(executable: Path, destination: Path, output: Path) -> dict:
     result = invoke_harness(executable, "lifecycle", output)
     destination.mkdir(parents=True, exist_ok=True)
@@ -296,9 +309,11 @@ def export_previews(executable: Path, destination: Path, output: Path) -> dict:
         write_png(image, rgb)
         if read_png_pixels(image) != rgb:
             raise AssertionError("PNG writer did not preserve native pixels")
-        themes.append({"id": index, "name": name, "file": image.name,
+        sheet = destination / (slug + "_scenes.png")
+        write_png(sheet, scene_pixels(output, index), 240 * len(EXTRA_SCENES))
+        themes.append({"scenes": sheet.name, "scenes_sha256": sha(sheet), "id": index, "name": name, "file": image.name,
                        "sha256": sha(image), "rgb565_sha256": sha(raw_path)})
-    manifest = {"schema": 1, "resolution": [320, 240], "scene": "output",
+    manifest = {"schema": 2, "extra_scenes": EXTRA_SCENES, "resolution": [320, 240], "scene": "output",
                 "renderer": "LVGL 8.3.11", "themes": themes,
                 "provenance": "Actual production Display.cpp/ThemeRenderer.cpp; native RGB565 memory flush",
                 "fixture": {"name": "Realtek USB Audio", "volume": 68, "is_default": True,
@@ -318,6 +333,11 @@ def verify_previews(output: Path, previews: Path = PREVIEWS) -> int:
         raise AssertionError("Shipped device theme preview catalog changed")
     for index, row in enumerate(manifest["themes"]):
         image = previews / row["file"]
+        sheet = previews / (image.stem + "_scenes.png")
+        if (manifest["extra_scenes"] != list(EXTRA_SCENES) or row["scenes"] != sheet.name
+                or sha(sheet) != row["scenes_sha256"]
+                or read_png_pixels(sheet, 240 * len(EXTRA_SCENES)) != scene_pixels(output, index)):
+            raise AssertionError("Stale native device scenes: " + row["name"])
         raw = output / f"theme-{index}-output.rgb565"
         if read_png_pixels(image) != rgb565_pixels(raw.read_bytes()):
             raise AssertionError("Shipped preview pixels differ from production firmware: " + row["name"])

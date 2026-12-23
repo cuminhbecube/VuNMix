@@ -28,12 +28,12 @@ class ThemeNativeLvglTests(unittest.TestCase):
             self.skipTest("Native tools/cache absent; mandatory Ubuntu gate runs --download --verify")
         result = NATIVE.verify_native(NATIVE.obtain_lvgl())
         self.assertEqual(result["immutable_original_clock_frames"], 64)
-        self.assertEqual(result["clocks"]["theme_changes_while_clock"], 512)
-        self.assertEqual(result["clocks"]["theme_changes_while_sleeping"], 512)
-        self.assertEqual(result["shipped_previews_pixel_equal"], 8)
-        self.assertGreaterEqual(result["lifecycle"]["theme_mode_rounds"], 192)
-        self.assertGreaterEqual(result["lifecycle"]["dynamic_pixel_checks"], 1344)
-        self.assertEqual(result["lifecycle"]["marquee_pixel_checks"], 23)
+        self.assertEqual(result["clocks"]["theme_changes_while_clock"], 1024)
+        self.assertEqual(result["clocks"]["theme_changes_while_sleeping"], 1024)
+        self.assertEqual(result["shipped_previews_pixel_equal"], 16)
+        self.assertGreaterEqual(result["lifecycle"]["theme_mode_rounds"], 384)
+        self.assertGreaterEqual(result["lifecycle"]["dynamic_pixel_checks"], 3840)
+        self.assertEqual(result["lifecycle"]["marquee_pixel_checks"], 47)
 
 
 if __name__ == "__main__":

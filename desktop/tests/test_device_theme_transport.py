@@ -55,6 +55,15 @@ class ThemeTransportTests(unittest.TestCase):
         self.assertTrue(service.send_command(Command.OK))
         self.assertEqual(service.health_snapshot()['tx_frames'], 2)
 
+    def test_only_capable_software_uses_command_24(self):
+        service = self.make_service()
+        request = ThemeRequest(ThemeOperation.SET, 15, 42)
+        self.assertFalse(service.send_theme_request(request, expected_generation=8))
+        self.assertEqual(service._serial.writes, [])
+        service.extended_themes_supported = True
+        self.assertTrue(service.send_theme_request(request, expected_generation=8))
+        self.assertEqual(service._serial.writes, [encode_frame(Command.UI_THEME_EXT, request.pack())])
+
     def test_generation_is_checked_after_waiting_for_write_lock(self):
         service = self.make_service()
         class ReconnectAtLock:

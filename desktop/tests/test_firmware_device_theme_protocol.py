@@ -57,6 +57,17 @@ class FirmwareDeviceThemeProtocolTests(unittest.TestCase):
         self.assertEqual(state[:4], (2, 1, 1, 6))
         self.assertEqual(output, reply(0, 6) * 2)
 
+    def test_extended_ids_and_legacy_client_cannot_reset_new_theme(self):
+        for theme in range(8, 16):
+            payload = frame(24, struct.pack("<BBH", 1, theme, 21))
+            state, output = self.run_frames(payload + request(0) + request(1, 4))
+            self.assertEqual(state[:4], (3, 1, 1, theme))
+            extended = frame(2) + frame(24, struct.pack("<HBBHB", 21, 0, theme, 65535, 2))
+            unsupported = frame(2) + frame(23, struct.pack("<HBBBB", 0x1234, 2, 0, 0, 1))
+            self.assertEqual(output, extended + unsupported * 2)
+        state, _ = self.run_frames(frame(24, struct.pack("<BBH", 1, 16, 21)))
+        self.assertEqual(state[:4], (1, 0, 0, 2))
+
     def test_clock_or_sleep_selection_is_saved_without_render_request(self):
         state, output = self.run_frames(request(), deferred=True)
         self.assertEqual(state[:4], (1, 1, 1, 6))
