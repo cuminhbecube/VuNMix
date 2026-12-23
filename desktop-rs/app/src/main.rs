@@ -1,4 +1,7 @@
 #![windows_subsystem = "windows"]
+mod ui;
+mod assets;
+mod tray;
 mod clock;
 mod obs;
 mod runtime;
@@ -52,7 +55,7 @@ fn run() -> anyhow::Result<()> {
     let smoke = std::env::args().any(|s| s == "--smoke-test");
     let rt = runtime::Runtime::start(store, smoke)?;
     log::info!("{}", rt.bus.report());
-    Ok(())
+    ui::launch(rt,smoke)
 }
 fn main() {
     if let Err(e) = run() {

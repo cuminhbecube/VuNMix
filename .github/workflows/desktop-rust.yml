@@ -49,3 +49,19 @@ jobs:
       - run: python -m pip install pillow
       - run: python core/tests/previews.py
       - run: cargo build --release --locked
+      - name: Build and exercise portable and setup
+        run: ./package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VuNMix-Windows-0.6.0
+          path: desktop-rs/dist/*
+          if-no-files-found: error
+      - name: Show desktop log on failure
+        if: failure()
+        run: Get-Content "$env:LOCALAPPDATA/VuNMix/rust-v1/vunmix.log" -Tail 40 -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screens
+          path: desktop-rs/screens/*.png
+          if-no-files-found: ignore
