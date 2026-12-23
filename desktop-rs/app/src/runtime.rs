@@ -62,6 +62,7 @@ pub struct Bus {
     state: Arc<Mutex<Data>>,
     stop: Arc<AtomicBool>,
     pub generation: Arc<AtomicU64>,
+    pub selection: Arc<AtomicU64>,
     pub store: Store,
     pub audio: Sender<Audio>,
     pub device: Sender<Device>,
@@ -89,7 +90,7 @@ impl Bus {
     pub fn save(&self, cfg: Config) -> Result<()> {
         cfg.validate()?;
         let prev = self.get().cfg.clone();
-        if cfg.run_on_startup != prev.run_on_startup {
+        if cfg.run_on_startup || prev.run_on_startup {
             host::startup(cfg.run_on_startup)?
         }
         if let Err(e) = atomic(&self.store.path("config.json"), &cfg) {
@@ -153,6 +154,7 @@ impl Runtime {
             state: Arc::new(Mutex::new(data)),
             stop: Arc::default(),
             generation: Arc::default(),
+            selection: Arc::default(),
             store,
             audio,
             device,
@@ -192,7 +194,7 @@ impl Drop for Runtime {
 fn command(b: &Bus, m: &mut Mixer, cmd: Audio) -> Result<()> {
     match cmd {
         Audio::Apply(action, epoch) => {
-            if epoch.is_none_or(|e| e == b.epoch()) {
+            if epoch.is_none_or(|e| e == b.selection.load(Ordering::Acquire)) {
                 m.apply(action)?
             }
         }
@@ -394,7 +396,7 @@ fn media_worker(b: Bus, rx: Receiver<u8>) {
     };
     while !b.quit() {
         let prev = b.get().track.clone();
-        let track = media::current(&prev).unwrap_or_else(|_|media::legacy());
+        let track = media::current(&prev).unwrap_or_else(|_| media::legacy());
         b.get().track = track;
         if let Ok(id) = rx.recv_timeout(Duration::from_millis(800)) {
             media::control(id)

@@ -12,6 +12,8 @@ Use firmware 0.5.3 for this version. No flash is required on an up-to-date board
 
 ## Development
 
+Keep the committed Cargo.lock. gpu-allocator 0.27 accepts multiple windows crate releases. Its windows dependency must stay at 0.58.0 to match wgpu-hal 24 for Direct3D 12. sysinfo uses 0.57.0 independently.
+
 Use Rust stable MSVC and run `cargo test --workspace --locked` and `cargo build --release --locked` from desktop-rs. Run `./package.ps1` only in a disposable Windows test environment with Inno Setup 6. The packaging test installs and removes its test copy. See .github/workflows/desktop-rust.yml. The Python tests are a reference for compatibility only.
 
 The clock masks are from VuNMix 0.5.3, DSEG, Montserrat and LVGL. See licenses/clock-preview-fonts.txt. The bundled Rust espflash CLI is from https://github.com/esp-rs/espflash/releases/tag/v4.7.0.

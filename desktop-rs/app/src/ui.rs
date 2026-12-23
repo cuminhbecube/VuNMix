@@ -290,7 +290,7 @@ impl Control {
                     }
                 } else if full {
                     let favorites = &mut self.draft.favorite_apps;
-                    let fav = favorites.iter().any(|f|f.eq_ignore_ascii_case(&r.name));
+                    let fav = favorites.iter().any(|f| f.eq_ignore_ascii_case(&r.name));
                     if ui.small_button(if fav { "Unpin" } else { "Pin" }).clicked() {
                         if fav {
                             favorites.retain(|s| !s.eq_ignore_ascii_case(&r.name))
@@ -1166,8 +1166,9 @@ pub fn launch(rt: Runtime, smoke: bool) -> anyhow::Result<()> {
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
-    if let eframe::egui_wgpu::WgpuSetup::CreateNew(ref mut setup)=options.wgpu_options.wgpu_setup {
-        setup.power_preference=wgpu::PowerPreference::LowPower;
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(ref mut setup) = options.wgpu_options.wgpu_setup
+    {
+        setup.power_preference = wgpu::PowerPreference::LowPower;
     }
     eframe::run_native(
         "VuNMix",

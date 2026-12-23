@@ -62,6 +62,7 @@ impl Usb {
             .open()?;
         let _ = handle.write_data_terminal_ready(false);
         let _ = handle.write_request_to_send(false);
+        std::thread::sleep(Duration::from_millis(300));
         handle.clear(serialport::ClearBuffer::All)?;
         Ok(Self {
             port,

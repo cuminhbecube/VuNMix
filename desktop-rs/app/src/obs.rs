@@ -74,7 +74,10 @@ fn session(b: &Bus, rx: &Receiver<String>) -> Result<()> {
         .context("OBS offline")?;
     tcp.set_read_timeout(Some(Duration::from_secs(3)))?;
     tcp.set_write_timeout(Some(Duration::from_secs(3)))?;
-    let (mut ws, _) = tungstenite::client(format!("ws://{host}:{port}"), tcp)?;
+    let (ws, _) = tungstenite::client(format!("ws://{host}:{port}"), tcp)?;
+    exchange(b,rx,ws)
+}
+fn exchange(b:&Bus,rx:&Receiver<String>,mut ws:Socket)->Result<()> {
     let hello = receive(&mut ws)?.context("OBS Hello missing")?;
     ensure!(hello["op"] == 0, "Expected WebSocket v5");
     let mut ident = json!({"rpcVersion":1,"eventSubscriptions":1037});
@@ -203,4 +206,46 @@ pub fn run(b: Bus, rx: Receiver<String>) {
             b.note("OBS unavailable")
         }
     }
+}
+#[test]
+fn obs_loopback_v5() {
+    use crate::runtime::Runtime;
+    use std::{net::TcpListener,sync::mpsc};
+    use vunmix_core::config::Store;
+    let root=std::env::temp_dir().join(format!("vunmix-obs-{}",std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let rt=Runtime::start(Store(root.clone()),true).unwrap();
+    let (tx,rx)=mpsc::channel();
+    let listener=TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr=listener.local_addr().unwrap();
+    let bus=rt.bus.clone();
+    let worker=thread::spawn(move||{
+        let tcp=TcpStream::connect(addr).unwrap();
+        let (ws,_)=tungstenite::client(format!("ws://{addr}"),tcp).unwrap();
+        let _=exchange(&bus,&rx,ws);
+    });
+    let (socket,_)=listener.accept().unwrap();
+    socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut ws=tungstenite::accept(socket).unwrap();
+    send(&mut ws,json!({"op":0,"d":{"rpcVersion":1}})).unwrap();
+    assert_eq!(receive(&mut ws).unwrap().unwrap()["op"],1);
+    send(&mut ws,json!({"op":2,"d":{}})).unwrap();
+    for _ in 0..5{
+        let v=receive(&mut ws).unwrap().unwrap();assert_eq!(v["op"],6);
+        let d=&v["d"];let kind=d["requestType"].as_str().unwrap();
+        let details=match kind{
+         "GetStreamStatus"=>json!({"outputActive":true,"outputSkippedFrames":3,"outputTotalFrames":54}),
+         "GetSceneList"=>json!({"currentProgramSceneName":"First","scenes":[{"sceneName":"First"},{"sceneName":"Second"}]}),
+         _=>json!({})
+        };
+        send(&mut ws,json!({"op":7,"d":{"requestId":d["requestId"],"requestType":kind,"requestStatus":{"result":true},"responseData":details}})).unwrap();
+    }
+    for _ in 0..100{if rt.bus.get().obs.scene=="First"{break}thread::sleep(Duration::from_millis(10))}
+    assert!(rt.bus.get().obs.streaming);assert_eq!(rt.bus.get().obs.dropped,3);
+    tx.send("scene".into()).unwrap();
+    let next=receive(&mut ws).unwrap().unwrap();
+    assert_eq!(next["d"]["requestData"]["sceneName"],"Second");
+    rt.bus.stop();let _=ws.close(None);drop(ws);
+    worker.join().unwrap();
+    std::fs::remove_dir_all(root).unwrap();
 }
