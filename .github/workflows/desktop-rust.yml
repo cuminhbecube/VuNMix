@@ -29,18 +29,9 @@ jobs:
           workspaces: desktop-rs
           cache-on-failure: false
       - run: python core/tests/generate.py --check
-      - run: cargo fmt --all
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rust-dependencies
-          path: |
-            desktop-rs/Cargo.lock
-            desktop-rs/**/src/*.rs
-            desktop-rs/core/tests/*.rs
-            desktop-rs/app/build.rs
-            !desktop-rs/target/**
+      - run: cargo fmt --all --check
       - run: cargo check --all-targets --locked
-      - run: cargo clippy --workspace --all-targets --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Start Windows Core Audio on the runner
         run: |
           if ((Get-Service Audiosrv).StartType -eq 'Disabled') { Set-Service Audiosrv -StartupType Manual }

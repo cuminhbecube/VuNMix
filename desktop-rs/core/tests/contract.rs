@@ -16,7 +16,7 @@ fn legacy_packets_every_split() {
             let mut decoder = Parser::default();
             let mut out = decoder.feed(&raw[..i]);
             out.extend(decoder.feed(&raw[i..]));
-            assert_eq!(out, [p.clone()])
+            assert_eq!(out.as_slice(), std::slice::from_ref(&p))
         }
     }
 }
@@ -227,22 +227,18 @@ fn config_migration_idempotent() {
     let legacy = base.join("config.json");
     let data = br#"{"run_on_startup":true,"auto_update_enabled":true,"auto_firmware_update_enabled":true,"com_port":"COM4","favorite_apps":["Music"],"settings":{"clock_style":15}}"#;
     std::fs::write(&legacy, data).unwrap();
-    let mut cfg = store
-        .config()
-        .unwrap();
+    let mut cfg = store.config().unwrap();
     assert_eq!(cfg.settings.clock_style, 15);
     assert_eq!(cfg.com_port, "COM4");
     assert!(!cfg.run_on_startup && !cfg.auto_update_enabled && !cfg.auto_firmware_update_enabled);
-    assert_eq!(std::fs::read(store.path("config.json.pre-rust")).unwrap(), data);
+    assert_eq!(
+        std::fs::read(store.path("config.json.pre-rust")).unwrap(),
+        data
+    );
     cfg.com_port = "COM5".into();
     cfg.auto_update_enabled = true;
     atomic(&store.path("config.json"), &cfg).unwrap();
-    assert_eq!(
-        store
-            .config()
-            .unwrap(),
-        cfg
-    );
+    assert_eq!(store.config().unwrap(), cfg);
     assert_eq!(std::fs::read(&legacy).unwrap(), data);
     std::fs::remove_dir_all(base).unwrap()
 }

@@ -43,3 +43,21 @@ Chỉ mở một phiên bản tại mỗi lần đo. Dùng cùng cổng USB, bo 
 Lặp lại bài 10 phút khi thu khay, mở mixer và mở Game A/B. Đổi tên tệp theo phiên bản và trạng thái thử. Với bài H09, đo đủ 24–72 giờ (1.440–4.320 phút), đối chiếu RAM riêng, RSS, CPU, handle và số luồng. Công cụ chỉ đọc số liệu tiến trình và ghi CSV. Đo riêng 10 lần mở app và độ trễ hai chiều trên bo thật. Thời gian chạy kiểm thử trên máy ảo CI không đại diện cho thời gian mở ứng dụng trên máy người dùng.
 
 Áp dụng H01–H18 với cặp PC 0.6.0 và bo 0.5.3. H11 dành cho quy trình nạp toàn bộ trên bo trắng bằng công cụ sản xuất. Bộ cập nhật trong app chỉ ghi phân vùng ứng dụng.
+
+## Đối chiếu 57 tệp kiểm thử của bản Python
+
+Bảng này nhóm hành vi theo tên tệp trong [desktop/tests của 0.5.3](https://github.com/cuminhbecube/VuNMix/tree/v0.5.3/desktop/tests). Tên trong bảng bỏ tiền tố `test_` và đuôi `.py`. Các bài Python vẫn chạy với ứng dụng tham chiếu. Chỉ nhóm Rust chạy trực tiếp với mã mới. Mỗi hàng ghi riêng phần còn cần kiểm tra thủ công.
+
+| Chức năng | Tệp đối chiếu | Kiểm tra trên bản Rust và phần còn thiếu |
+|---|---|---|
+| Giao diện PC và khay hệ thống | `app_branding`, `compact_layout`, `control_center_smoke`, `fluent_theme`, `settings_layout`, `ui_threading` | Chụp sáu trang và ba bảng màu bằng WGPU, kiểm ảnh bằng `screens.py`. Cần kiểm bàn phím, DPI, mở lại từ khay, ẩn và thoát khi tải nền. |
+| Cấu hình | `settings_state`, `app_controller`, `architecture_boundaries` | `config_migration_idempotent` kiểm sao lưu và nhập một lần. Kiểm thêm dữ liệu người dùng dài, tệp hỏng và đường quay về bản cũ. |
+| Giao thức và cổng | `protocol`, `device_discovery`, `serial_service`, `serial_disconnect_regressions`, `power_resume`, `connection_crash_stress` | Khung chuẩn 25 lệnh, phân mảnh, sai CRC, nhận diện cổng và 100 phiên giả lập. Cần thử H01–H03 trên USB thật. |
+| Chọn nguồn | `controller_state_volume_identity`, `controller_workers_selection`, `stable_session_ids`, `audio_volume_only`, `audio_regressions` | Kiểm ID, lệnh cũ, 50 vòng chuyển chế độ, A/B và đặt mặc định. Cần kiểm H04, H05, H14 khi đóng ứng dụng giữa lúc kéo. |
+| Windows Core Audio | `audio_service`, `audio_capture_robustness`, `endpoint_memory`, `audio_memory_regression` | Thử tạo COM, liệt kê nguồn và đọc mức âm thanh. Máy CI có thể không có nguồn. Kiểm đầu vào, microphone thật, Bluetooth và VU 15 Hz trên Windows 10/11. |
+| Hồ sơ và tự động hóa | `audio_profiles`, `audio_automation`, `audio_policy` | Kiểm kích hoạt hồ sơ, khôi phục sau ducking, tránh định tuyến mơ hồ. Cần thử hai đường chính sách mặc định và theo PID trên từng bản Windows. |
+| Media và OBS | `obs_service`, `media_service`, `media_controller` | Máy chủ WebSocket v5 giả lập gửi trạng thái và nhận lệnh đổi cảnh. Cần kiểm OBS có xác thực, WinRT, Spotify/VLC và nút media. |
+| Đồng hồ và thiết bị | `clock_preview`, `device_theme`, `device_theme_transport`, `device_theme_ui`, `led_policy` | So 64 ảnh, kiểm 112 cảnh, ACK, Follow device và mẫu mở rộng. Cần kiểm LED, chọn và lưu trên bo H06, H10, H13. |
+| Phiên bản và cập nhật | `build_info`, `app_update_integration`, `app_updater`, `firmware_updater`, `update_center`, `update_lifecycle`, `verify_packaged_esptool`, `release_workflow`, `firmware_release` | Kiểm tách PC và firmware, BIN 0.5.3 chuẩn và tệp hỏng, SHA-256, chạy espflash, cài và gỡ. Cần thử nâng cấp thật, phục hồi ROM và H07, H08, H11. |
+| Chẩn đoán và độ bền | `diagnostic_controller`, `diagnostics`, `memory_resources`, `resource_monitor`, `audit_regressions` | Đo nhanh tiến trình bằng `measure.ps1`. Cần kiểm nội dung chẩn đoán, tăng tài nguyên, trạng thái sau lỗi và H09. |
+| Firmware giữ nguyên | `clock_firmware`, `display_dma_firmware`, `firmware_device_theme_protocol`, `firmware_serial_burst`, `firmware_splash_audit`, `theme_firmware_native`, `touch_calibration`, `touch_gestures_firmware` | Giữ kiểm thử gốc trong CI hiện hành. H12–H18 cần bo thật, đặc biệt việc giữ dữ liệu hiệu chỉnh qua lần tắt nguồn và bắt tay lại. |

@@ -164,7 +164,8 @@ impl Drop for Power {
     }
 }
 pub fn rgb565(rgb: &[u8]) -> Vec<u8> {
-    rgb.chunks_exact(3)
+    rgb.chunks(3)
+        .filter(|p| p.len() == 3)
         .flat_map(|p| {
             (((p[0] as u16 & 248) << 8) | ((p[1] as u16 & 252) << 3) | ((p[2] as u16) >> 3))
                 .to_le_bytes()
@@ -201,8 +202,8 @@ pub fn icon(path: &str) -> Vec<u8> {
                     let _ = DrawIconEx(dc, 0, 0, h, 16, 16, 0, None, DI_NORMAL);
                     let _ = GdiFlush();
                     for (p, d) in std::slice::from_raw_parts(bits.cast::<u8>(), 1024)
-                        .chunks_exact(4)
-                        .zip(rgb.chunks_exact_mut(3))
+                        .chunks(4)
+                        .zip(rgb.chunks_mut(3))
                     {
                         d.copy_from_slice(&[p[2], p[1], p[0]])
                     }

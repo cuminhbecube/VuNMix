@@ -23,5 +23,8 @@ fn native_mixer_read_only() {
         mixer.sample(None);
         assert!(mixer.rows.iter().all(|r| r.volume <= 100));
     }
-    println!("Windows Core Audio sources on this host = {}", mixer.rows.len());
+    println!(
+        "Windows Core Audio sources on this host = {}",
+        mixer.rows.len()
+    );
 }

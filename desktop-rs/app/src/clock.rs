@@ -90,8 +90,7 @@ impl Canvas {
         s: &str,
         size: i32,
         c: u32,
-        x: i32,
-        y: i32,
+        (x, y): (i32, i32),
         anchor: (i32, i32),
         spacing: i32,
     ) {
@@ -144,10 +143,10 @@ impl Canvas {
         }
     }
     fn center(&mut self, s: &str, size: i32, c: u32, x: i32, y: i32) {
-        self.text(s, size, c, x, y, (1, 1), 0)
+        self.text(s, size, c, (x, y), (1, 1), 0)
     }
     fn art(&mut self, s: &str, size: i32, c: u32, x: i32, y: i32) {
-        self.text(s, size, c, x, y, (3, 0), 0)
+        self.text(s, size, c, (x, y), (3, 0), 0)
     }
 }
 pub fn render(style: usize, h: i32, m: i32, s: i32) -> Vec<u8> {
@@ -176,20 +175,19 @@ pub fn render(style: usize, h: i32, m: i32, s: i32) -> Vec<u8> {
             ][style - 8],
             12,
             0x9ab2ca,
-            160,
-            12,
+            (160, 12),
             (1, 0),
             0,
         );
-        a.text(&format!("{time} / 24H"), 14, 0xa0b7c7, 160, 228, (1, 2), 0);
+        a.text(&format!("{time} / 24H"), 14, 0xa0b7c7, (160, 228), (1, 2), 0);
         a.offset = (16, 42)
     }
     match style{
  0=>{a.center(&format!("{h:02}"),90,0x06b6d4,75,118);if s%2==0{a.center(":",90,0x06b6d4,160,113)}
- a.center(&format!("{m:02}"),90,0x06b6d4,245,118);a.text("VuNMix Studio",12,0xcbc4d2,160,232,(1,2),0)}
- 1=>{a.text(&hm,90,0xf5f7fa,160,104,(1,1),2);a.center(&format!("SECONDS  {s:02}"),16,0x8c939d,160,178);a.text("VUNMIX  /  CLOCK",10,0x06b6d4,160,16,(1,0),2)}
+ a.center(&format!("{m:02}"),90,0x06b6d4,245,118);a.text("VuNMix Studio",12,0xcbc4d2,(160,232),(1,2),0)}
+ 1=>{a.text(&hm,90,0xf5f7fa,(160,104),(1,1),2);a.center(&format!("SECONDS  {s:02}"),16,0x8c939d,160,178);a.text("VUNMIX  /  CLOCK",10,0x06b6d4,(160,16),(1,0),2)}
  2=>{for (x,v) in [(8,h),(164,m)]{a.rect(x,53,148,126,12,0x303035);a.rect(x+1,54,146,124,11,0x1b1b1e);a.center(&format!("{v:02}"),90,0xf4f4f4,x+74,116);a.rect(x+3,115,142,2,0,0x08080a)}
- a.center(":",36,0x73737a,160,115);a.text(&format!("SECONDS  {s:02}"),12,0x8b8b92,160,228,(1,2),0)}
+ a.center(":",36,0x73737a,160,115);a.text(&format!("SECONDS  {s:02}"),12,0x8b8b92,(160,228),(1,2),0)}
  3=>{
  a.rect(68,24,184,184,92,0x2d333b);a.rect(69,25,182,182,91,0x11141a);
  for t in 0..60{let r=((t*3600/59)as f64/10.+270.).to_radians();
@@ -197,23 +195,23 @@ pub fn render(style: usize, h: i32, m: i32, s: i32) -> Vec<u8> {
  if t%5==0{a.center(&(t*60/59).to_string(),14,0xfafafa,x(56.),y(56.));a.line(x(64.),y(64.),x(75.),y(75.),3,0xd8dee9)}
  else{a.line(x(68.),y(68.),x(75.),y(75.),2,0x59616c)}}
  for (v,len,c,w) in [(h%12*5+m/12,33.,0xf5f7fa,6),(m,47.,0x06b6d4,4),(s,55.,0xff5b67,2)]{let r=((v*6+270)as f64).to_radians();a.line(160,116,160+(len*r.cos())as i32,116+(len*r.sin())as i32,w,c)}
- a.rect(153,109,15,15,8,0xfafafa);a.text("VUNMIX  ANALOG",10,0x7d8590,160,233,(1,2),2)}
+ a.rect(153,109,15,15,8,0xfafafa);a.text("VUNMIX  ANALOG",10,0x7d8590,(160,233),(1,2),2)}
  4=>{for y in -94..94{for x in -94..94{let r=x*x+y*y;if (87*87..94*94).contains(&r){
  let angle=((y as f64).atan2(x as f64).to_degrees()+450.)%360.;
  a.point(160+x,120+y,if angle<(s*6)as f64{0x78b9ff}else{0x202b43},255)
  }}}
- a.center(&hm,36,0xeef5ff,160,112);a.center(&format!("{s:02}"),16,0x78b9ff,160,152);a.text("ORBIT",10,0x6c819d,160,7,(1,0),0);a.text("VUNMIX / 24H",10,0x6c819d,160,233,(1,2),0)}
+ a.center(&hm,36,0xeef5ff,160,112);a.center(&format!("{s:02}"),16,0x78b9ff,160,152);a.text("ORBIT",10,0x6c819d,(160,7),(1,0),0);a.text("VUNMIX / 24H",10,0x6c819d,(160,233),(1,2),0)}
  5=>{for (x,label,v,c) in [(82,"HOUR",h,0x70d6ff),(160,"MIN",m,0xbd9aff),(238,"SEC",s,0x7de6b5)]{
- a.text(label,12,c,x,27,(1,0),0);
+ a.text(label,12,c,(x,27),(1,0),0);
  for j in 0..6{a.rect(x-8,57+j*22,16,16,8,c);if v&(1<<(5-j))==0{a.rect(x-7,58+j*22,14,14,7,0x18232d)}}
- a.text(&format!("{v:02}"),20,c,x,190,(1,0),0)}
- for j in 0..6{a.text(&(1i32<<(5-j)).to_string(),10,0x536673,20,60+j*22,(0,0),0)}
- a.text("BINARY / VUNMIX",10,0x536673,160,234,(1,2),0)}
- 6=>{a.text("VUNMIX / TERMINAL",12,0x4a9964,18,20,(0,0),0);a.text("> clock --24h",16,0x88b696,18,60,(0,0),0);
- a.text(&time,36,0x83ffa5,18,118,(0,1),0);a.text(if s%2==0{"> standby _"}else{"> standby  "},14,0x4a9964,18,159,(0,0),0);a.text("LOCAL TIME / 24H",10,0x357048,18,223,(0,2),0)}
- 7=>{a.text("VUNMIX / RETRO LCD",12,0xb7c4ac,160,18,(1,0),0);
- a.rect(16,54,288,132,8,0x64775a);a.rect(19,57,282,126,5,0xb4c99a);a.text("24H",10,0x536246,289,66,(2,0),0);
- a.text(&hm,36,0x263a25,160,114,(1,1),4);a.text(&format!("SEC {s:02}"),14,0x536246,160,168,(1,2),0);a.text("QUARTZ / DIGITAL",10,0x879b81,160,222,(1,2),0)}
+ a.text(&format!("{v:02}"),20,c,(x,190),(1,0),0)}
+ for j in 0..6{a.text(&(1i32<<(5-j)).to_string(),10,0x536673,(20,60+j*22),(0,0),0)}
+ a.text("BINARY / VUNMIX",10,0x536673,(160,234),(1,2),0)}
+ 6=>{a.text("VUNMIX / TERMINAL",12,0x4a9964,(18,20),(0,0),0);a.text("> clock --24h",16,0x88b696,(18,60),(0,0),0);
+ a.text(&time,36,0x83ffa5,(18,118),(0,1),0);a.text(if s%2==0{"> standby _"}else{"> standby  "},14,0x4a9964,(18,159),(0,0),0);a.text("LOCAL TIME / 24H",10,0x357048,(18,223),(0,2),0)}
+ 7=>{a.text("VUNMIX / RETRO LCD",12,0xb7c4ac,(160,18),(1,0),0);
+ a.rect(16,54,288,132,8,0x64775a);a.rect(19,57,282,126,5,0xb4c99a);a.text("24H",10,0x536246,(289,66),(2,0),0);
+ a.text(&hm,36,0x263a25,(160,114),(1,1),4);a.text(&format!("SEC {s:02}"),14,0x536246,(160,168),(1,2),0);a.text("QUARTZ / DIGITAL",10,0x879b81,(160,222),(1,2),0)}
  8=>for i in 0..4{let x=i*72+3;a.rect(x,8,66,122,24,0x503321);a.rect(x+2,10,62,118,22,0x1e1712);a.rect(x+8,22,3,80,1,0x4c3527);
  a.art("8",36,0x42241a,x+33,44);a.art(&d[i as usize].to_string(),36,0xff973b,x+33,44);a.rect(x+2,127,62,12,3,0x72604b)}
  9=>for (i,w) in "IT IS|ZERO|ONE|TWO|THREE|FOUR|FIVE|SIX|SEVEN|EIGHT|NINE|TEN|ELEVEN|TWELVE|THIRTEEN|FOURTEEN|FIFTEEN|SIXTEEN|SEVENTEEN|EIGHTEEN|NINETEEN|TWENTY|THIRTY|FORTY|FIFTY|HOURS|MINUTES".split('|').enumerate(){

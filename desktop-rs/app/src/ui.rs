@@ -88,9 +88,7 @@ fn action(ui: &mut Ui, title: &str) -> bool {
 fn meter(ui: &mut Ui, row: &Row) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.), Sense::hover());
     for (channel, peak) in row.peak.iter().enumerate() {
-        let n = if row.muted {
-            0
-        } else if *peak <= 0.001 {
+        let n = if row.muted || *peak <= 0.001 {
             0
         } else {
             ((60. + 20. * peak.log10()).clamp(0., 60.) * 0.7).round() as usize
@@ -282,11 +280,22 @@ impl Control {
             ui.horizontal(|ui| {
                 if let Some(icon) = r.image.as_ref().filter(|v| v.len() == 512) {
                     let image = self.app_icons.entry(r.key.clone()).or_insert_with(|| {
-                        let rgb: Vec<_> = icon.chunks_exact(2).flat_map(|pixel| {
-                            let c = u16::from_le_bytes([pixel[0], pixel[1]]);
-                            [((c >> 8) & 248) as u8, ((c >> 3) & 252) as u8, ((c << 3) & 248) as u8]
-                        }).collect();
-                        ui.ctx().load_texture(&r.key, ColorImage::from_rgb([16,16], &rgb), TextureOptions::LINEAR)
+                        let rgb: Vec<_> = icon
+                            .chunks(2)
+                            .flat_map(|pixel| {
+                                let c = u16::from_le_bytes([pixel[0], pixel[1]]);
+                                [
+                                    ((c >> 8) & 248) as u8,
+                                    ((c >> 3) & 252) as u8,
+                                    ((c << 3) & 248) as u8,
+                                ]
+                            })
+                            .collect();
+                        ui.ctx().load_texture(
+                            &r.key,
+                            ColorImage::from_rgb([16, 16], &rgb),
+                            TextureOptions::LINEAR,
+                        )
                     });
                     ui.image((image.id(), vec2(16., 16.)));
                 }
@@ -942,7 +951,8 @@ impl eframe::App for Control {
             self.smoke_frame(ctx)
         }
         let d = self.rt.bus.get().clone();
-        self.app_icons.retain(|k, _| d.rows.iter().any(|r| r.key == *k));
+        self.app_icons
+            .retain(|k, _| d.rows.iter().any(|r| r.key == *k));
         for id in self.tray.drain() {
             match id.as_str() {
                 "open" | "settings" | "updates" | "audio" => {
