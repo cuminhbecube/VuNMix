@@ -1,0 +1,36 @@
+name: Windows Rust
+on:
+  push:
+    branches: [feature/desktop-rust]
+  pull_request:
+    branches: [main]
+    paths: ['desktop-rs/**', '.github/workflows/desktop-rust.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop-rs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-rs
+          cache-on-failure: true
+      - run: cargo generate-lockfile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-dependencies
+          path: desktop-rs/Cargo.lock
+      - run: cargo check --all-targets --locked
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked
