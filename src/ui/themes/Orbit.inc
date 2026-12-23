@@ -48,7 +48,7 @@ void game(lv_obj_t* s) {
         text(s,cx-46,99,92,volume(a),f36,a.muted?DIM:INK,LV_TEXT_ALIGN_CENTER);
         text(s,cx-45,144,90,a.muted?"MUTED":"%",f12,a.muted?WARN:DIM,LV_TEXT_ALIGN_CENTER);
         text(s,10+i*132,197,128,i?"B / READY":"A / ADJUSTING",f12,i?MINT:CYAN,LV_TEXT_ALIGN_CENTER);}
-    text(s,14,222,254,"Double tap: A/B 50%",f12,DIM);
+    text(s,14,222,254,"Tap a number to mute",f12,DIM);
 
     bar(s,20,187,108,4,m.meterAlternate,TRACK,CYAN);bar(s,152,187,108,4,m.meterCurrent,TRACK,MINT);
 }

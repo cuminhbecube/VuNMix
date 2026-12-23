@@ -53,9 +53,8 @@ static const uint8_t  PIN_TOUCH_SCL = 4;
 static const uint8_t  PIN_TOUCH_INT = 6;
 static const uint8_t  PIN_TOUCH_RST = 7;
 // The touch sensor is portrait while TFT rotation 1 is landscape.
-// Change to 0 if a panel variant already reports landscape gestures.
+// Change to 0 if a panel variant already reports landscape coordinates.
 static const uint8_t  TOUCH_ROTATION = 3;
-static const int8_t   TOUCH_VOLUME_STEP = 5;
 
 // --- States
 static const uint8_t STATE_NAVIGATE = 0;

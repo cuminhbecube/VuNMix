@@ -1,4 +1,5 @@
 #include "ThemeRenderer.h"
+#include "../TouchUI.h"
 #include "../DeviceThemeProtocol.h"
 #include "ThemeLogo.h"
 #include <lvgl.h>
@@ -194,11 +195,30 @@ void RecordMeter(uint8_t current) {
         extended::history.push(v::clamp(current));
 }
 
+static void drawModeMenu(lv_obj_t* root) {
+    using namespace v;
+    const char* labels[] = {"Output", "Input", "Apps", "Game mix", "PC health", "Back"};
+    const char* icons[] = {LV_SYMBOL_VOLUME_MAX, LV_SYMBOL_AUDIO, LV_SYMBOL_LIST,
+                           LV_SYMBOL_SHUFFLE, LV_SYMBOL_SETTINGS, LV_SYMBOL_LEFT};
+    reset(root, 0x0D151F);
+    text(root, 13, 12, 285, "VuNMix   /   Mode", f16, 0xE7EFF8);
+    for (int i=0; i<6; ++i) {
+        const auto b = TouchUI::menuButton(i);
+        const bool enabled = i == 5 || (m.enabledModes & (1U << (i+1)));
+        const bool selected = i+1 == m.mode;
+        const auto fg = selected ? 0x0D151F : enabled ? 0xECF5FF : 0x758396;
+        box(root, b.x, b.y, b.w, b.h, selected ? 0x60DBCE : i==5 ? 0x303F51 : 0x1B2939, 10);
+        text(root, b.x+9, b.y+17, 28, icons[i], f20, fg, LV_TEXT_ALIGN_CENTER);
+        text(root, b.x+44, b.y+18, 98, labels[i], f16, fg);
+    }
+}
+
 static void Draw(lv_event_t* event) {
     if(lv_event_get_code(event)==LV_EVENT_DELETE) { if(lv_event_get_target(event)==s_root)s_root=nullptr;return; }
     if(lv_event_get_code(event)!=LV_EVENT_DRAW_MAIN)return;
     s_draw=lv_event_get_draw_ctx(event);lv_obj_get_coords(lv_event_get_target(event),&s_origin);
-    switch(s_theme) {
+    if (m.modeMenu) drawModeMenu(s_root);
+    else switch(s_theme) {
         case 1: windowsdark::draw(s_root);break;
         case 2: studio::draw(s_root);break;
         case 3: paper::draw(s_root);break;

@@ -482,7 +482,7 @@ namespace Input {
             s_lastTouchPollAt = now;
 
             // Gesture, finger count, X high/low and Y high/low are one report.
-            // Coordinates are retained in the read for future direct-hit UI.
+            // Only these coordinates and the finger count drive the live UI.
             uint8_t report[6] = {0};
             if (ReadTouchRegisters(REG_GESTURE, report, sizeof(report)))
             {

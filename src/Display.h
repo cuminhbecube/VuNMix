@@ -12,6 +12,7 @@ namespace Display {
     uint8_t ActiveDeviceTheme();
     void Initialize();
     void Update();
+    void TouchMenuScreen(DisplayMode mode);
     void SplashScreen();
     void KeyTestScreen();
     void InfoScreen(bool touchAvailable);

@@ -115,17 +115,41 @@
 
             s_touchStatusLabel = lv_label_create(s_keyGrid);
             lv_obj_set_style_text_font(s_touchStatusLabel, &lv_font_montserrat_14, LV_PART_MAIN);
-            lv_obj_align(s_touchStatusLabel, LV_ALIGN_BOTTOM_MID, 0, -28);
+            lv_obj_align(s_touchStatusLabel, LV_ALIGN_BOTTOM_MID, 0, -35);
 
             s_touchEventLabel = lv_label_create(s_keyGrid);
             lv_obj_set_style_text_font(s_touchEventLabel, &lv_font_montserrat_14, LV_PART_MAIN);
             lv_obj_set_style_text_color(s_touchEventLabel, lv_color_hex(COL_ON_SURFACE_V), LV_PART_MAIN);
-            lv_obj_align(s_touchEventLabel, LV_ALIGN_BOTTOM_MID, 0, -13);
+            lv_obj_align(s_touchEventLabel, LV_ALIGN_BOTTOM_MID, 0, -17);
 
             s_touchRawLabel = lv_label_create(s_keyGrid);
             lv_obj_set_style_text_font(s_touchRawLabel, &lv_font_montserrat_10, LV_PART_MAIN);
             lv_obj_set_style_text_color(s_touchRawLabel, lv_color_hex(0x8B949E), LV_PART_MAIN);
-            lv_obj_align(s_touchRawLabel, LV_ALIGN_BOTTOM_MID, 0, 5);
+            lv_obj_align(s_touchRawLabel, LV_ALIGN_BOTTOM_MID, 0, -1);
+
+            s_touchDot = lv_obj_create(s_keyGrid);
+            lv_obj_remove_style_all(s_touchDot);
+            lv_obj_set_size(s_touchDot, 13, 13);
+            lv_obj_set_style_radius(s_touchDot, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(s_touchDot, lv_color_hex(0x00E8BF), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(s_touchDot, LV_OPA_COVER, LV_PART_MAIN);
+            lv_obj_set_style_border_color(s_touchDot, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
+            lv_obj_set_style_border_width(s_touchDot, 2, LV_PART_MAIN);
+            lv_obj_clear_flag(s_touchDot, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        }
+
+        TouchUI::Point point{};
+        bool contact = Input::LastTouchFingers() == 1 &&
+            TouchUI::toScreen(Input::LastTouchX(), Input::LastTouchY(), TOUCH_ROTATION, point);
+        if (contact) {
+            char location[36];
+            snprintf(location, sizeof(location), "INPUT TEST   %d, %d", point.x, point.y);
+            lv_label_set_text(s_titleLabel, location);
+            lv_obj_set_pos(s_touchDot, point.x-6, point.y-6);
+            lv_obj_clear_flag(s_touchDot, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_label_set_text(s_titleLabel, "INPUT TEST");
+            lv_obj_add_flag(s_touchDot, LV_OBJ_FLAG_HIDDEN);
         }
 
         // Update key colors based on state

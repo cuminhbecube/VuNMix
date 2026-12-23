@@ -14,10 +14,9 @@ Dự án lấy cảm hứng từ ý tưởng MaxMix, nhưng firmware ESP32-S3, g
 - VU Meter thời gian thực cho Output, Input, Application và Game Mixer.
 - VU Meter Input dùng capture stream riêng nên vẫn đo được mức microphone thực tế.
 - Device Health / Debug screen hiển thị kết nối, RAM, serial, lỗi CRC/protocol và trạng thái touch.
-- Cảm ứng CST816S: vuốt, chạm, chạm hai lần và nhấn giữ.
+- Cảm ứng CST816S theo vị trí trên cả 16 giao diện từ [v0.5.2](docs/release-v0.5.2.md).
 - Tên thiết bị Input/Output dài tự chạy chữ khi đang ở màn hình thiết bị mặc định.
-- 8 giao diện thiết bị chọn từ app PC: Classic, Windows Dark, Studio, Paper,
-  Orbit, Pixel, Blocks và Terminal; dựng bằng LVGL ở độ phân giải 320 × 240.
+- Chọn 16 giao diện LVGL 320 × 240 trong Device → Appearance của app PC.
 - Giữ nguyên 16 mặt clock gốc, độc lập với lựa chọn giao diện thiết bị.
 - LED NeoPixel hiển thị trạng thái, hiệu ứng standby và sleep mode.
 - Ứng dụng desktop có system tray, settings popup, auto reconnect và firmware updater.
@@ -89,7 +88,7 @@ Firmware nằm trong thư mục `src/` và được build bằng PlatformIO.
   đã lưu trên PC, đã xác nhận trên thiết bị và đang chờ kết nối.
 - Khi đang hiện clock hoặc ngủ, thiết bị lưu lựa chọn giao diện mới và dùng
   khi trở về màn điều khiển; toàn bộ hình vẽ, chữ, màu và hành vi clock giữ nguyên.
-  Cập nhật app và firmware lên v0.5.1 để dùng đủ 16 mẫu. Firmware v0.5.0
+  Dùng v0.5.1 trở lên cho đủ 16 mẫu và v0.5.2 để chạm theo vị trí. Firmware v0.5.0
   hỗ trợ 8 mẫu đầu. Chọn **Follow device** nếu muốn giữ mẫu trên thiết bị.
 - Settings → Desktop colors có Graphite, Light và High contrast. Đổi bảng màu
   trên Windows độc lập với giao diện và đồng hồ trên thiết bị.
@@ -167,29 +166,29 @@ Khi giữ `Vol -` hoặc `Vol +`, firmware tạo bước lặp liên tục để
 
 ## Điều khiển cảm ứng CST816S
 
-| Thao tác | Chức năng |
-| :--- | :--- |
-| Vuốt trái/phải | Chọn thiết bị hoặc ứng dụng trước/sau |
-| Vuốt lên/xuống | Tăng/giảm volume theo bước 5% |
-| Chạm một lần | Chuyển Navigate/Edit |
-| Chạm hai lần | Mute/unmute |
-| Nhấn giữ khoảng 1 giây | Chuyển mode |
-| Thao tác khi màn hình ngủ | Chỉ đánh thức màn hình, không thực hiện lệnh |
+Từ firmware **v0.5.2**, chạm trực tiếp vào phần tử muốn điều khiển. Nhấc tay để xác nhận nút. Thanh âm lượng cập nhật trong khi kéo.
 
-Cảm ứng và keypad hoạt động song song. Nếu cảm ứng bị đảo hướng trên biến thể màn hình khác, kiểm tra `TOUCH_ROTATION` trong `src/Config.h`.
+| Vị trí chạm | Thao tác |
+| --- | --- |
+| Thẻ Output, Input, Apps, Mix, PC | Chuyển chế độ. Trên Paper dùng menu ba gạch bên trái, Blocks ở góc phải, mẫu 08–15 ở góc trái phía trên. |
+| Thanh âm lượng, fader hoặc vòng chia độ | Chạm một điểm hoặc kéo đến mức 0–100%. Mức lưu thay đổi cả khi đang tắt tiếng. |
+| Số âm lượng hoặc MUTE thay cho số | Bật hoặc tắt tiếng của nguồn đó. Thanh VU và đồ thị tín hiệu chỉ dùng để quan sát. |
+| Tên thiết bị, ứng dụng hoặc kênh Game/Voice | Mở danh sách nguồn. Trong Game Mixer, A và B có vùng chỉnh riêng. |
+| Dòng trên và dưới của danh sách, hoặc mũi tên trên Classic | Duyệt trước và sau. Trên Queue có thể duyệt ngay trong màn chỉnh âm lượng. |
+| Dòng đang chọn hoặc tên ở giữa trên Classic | Xác nhận nguồn. Việc xác nhận ở Output và Input đặt thiết bị mặc định của Windows. |
+| Đồng hồ hoặc màn hình ngủ do không hoạt động | Chạm lần đầu để đánh thức, nhấc tay rồi chạm lần nữa để điều khiển. Khi PC ngủ, chờ PC hoạt động trở lại. |
 
-Từ v0.4.32, single tap được xác nhận sau cửa sổ double tap 350 ms. Điều này
-giúp double tap chỉ mute/unmute, không thực hiện thao tác Navigate/Edit trước đó.
+Cảm ứng và phím vật lý hoạt động song song. Vuốt tự do không còn tăng giảm âm lượng hay chuyển nguồn. Thao tác bắt đầu ở vùng trống không kích hoạt nút khi ngón tay đi qua.
 
 ### Test phím và cảm ứng khi chưa kết nối PC
 
 Khi thiết bị đang ở màn hình chờ kết nối PC, có thể test trực tiếp phần cứng mà không cần mở VuNMix Desktop:
 
 - Nhấn bất kỳ phím vật lý nào để vào màn `INPUT TEST`.
-- Hoặc chạm/vuốt màn hình cảm ứng để vào cùng màn test này.
+- Hoặc chạm vào màn hình. Một chấm xanh và tọa độ X, Y cho biết vị trí ngón tay trên màn hình 320 × 240. Thử bốn góc và tâm để kiểm tra chiều trục.
 - 6 ô `P`, `M`, `N`, `-`, `SPC`, `+` sẽ sáng khi phím tương ứng được nhấn.
 - Dòng `TOUCH READY`/`TOUCH NOT FOUND` cho biết firmware có nhận được CST816S qua I2C hay không.
-- Dòng `LAST: ...` hiển thị thao tác cảm ứng cuối cùng như `TAP`, `DOUBLE TAP`, `LONG PRESS`, `SWIPE LEFT/RIGHT/UP/DOWN`.
+- Dòng `LAST: ...` chỉ hiển thị dữ liệu chẩn đoán cảm biến như `TAP`, `DOUBLE TAP`, `LONG PRESS`, `SWIPE LEFT/RIGHT/UP/DOWN`.
 - Dòng raw `RAW/F/X/Y/INT` dùng để debug sâu hơn: raw gesture, số ngón, tọa độ và trạng thái chân INT. Firmware vẫn poll touch định kỳ nên vẫn test được cả khi chân INT không hoạt động đúng.
 
 ## VU Meter
@@ -457,13 +456,7 @@ Các nhóm test hiện có:
 
 ### Màn hình cảm ứng bị ngược hướng
 
-Mở `src/Config.h` và thử đổi:
-
-```cpp
-static const uint8_t TOUCH_ROTATION = 1;
-```
-
-sang giá trị khác phù hợp với module màn hình.
+Dùng INPUT TEST để kiểm tra dấu chấm có đi theo tay hay không. Góc trên trái gần (0, 0), góc dưới phải gần (319, 239). Nếu module có hướng lắp khác, chỉnh `TOUCH_ROTATION` trong `src/Config.h` trước khi build. Giá trị mặc định 3 dùng cho cảm biến dọc và màn hình ngang, với X = Y thô và Y = 239 − X thô. Dùng 1 khi lắp ngược chiều dọc, 0 hoặc 2 cho module báo tọa độ ngang.
 
 ### Upload firmware không thấy cổng COM
 
@@ -514,7 +507,7 @@ VuNMix/
 
 ## English short summary
 
-VuNMix is an ESP32-S3 based PC volume controller with an ST7789 display, CST816S touch input, matrix keypad, NeoPixel LEDs and a Python Windows companion app. It controls Windows output devices, input devices, per-application volume and a dual-channel Game/Voice mixer over a CRC-protected USB-CDC protocol. The project includes live VU meters, touch gestures, sleep/standby effects, desktop settings and firmware update support.
+VuNMix is an ESP32-S3 based PC volume controller with an ST7789 display, CST816S touch input, matrix keypad, NeoPixel LEDs and a Python Windows companion app. It controls Windows output devices, input devices, per-application volume and a dual-channel Game/Voice mixer over a CRC-protected USB-CDC protocol. The project includes live VU meters, position-based touch controls, sleep/standby effects, desktop settings and firmware update support.
 
 ## Credits
 

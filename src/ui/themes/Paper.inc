@@ -4,6 +4,7 @@ constexpr uint32_t PAGE=0xF2EEE1,BLACK=0x191B18,DIM=0x66665C,RULE=0xB8B7A9,RED=0
 void sheet(lv_obj_t* s,const char* title,bool offline=false){reset(s,PAGE);box(s,12,8,296,3,RED);
     text(s,12,23,43,fmt("0%u",offline?0:m.mode),f28,BLACK);
     const char* modes[]={"LINK","OUT","IN","APP","MIX","PC"};text(s,12,61,43,modes[offline?0:m.mode],f12,BLACK);
+    if (!offline) for (int i=0; i<3; ++i) box(s,18,97+i*7,23,3,RED);
     box(s,58,22,1,194,BLACK);text(s,72,23,236,title,f20,BLACK);logo(s,22,189);}
 void rule(lv_obj_t* s,int y,uint32_t color=RULE,int h=1){box(s,72,y,236,h,color);}
 void mixline(lv_obj_t* s,int x,int y,int w,int val,uint32_t ink=RED){box(s,x,y,w,2,RULE);box(s,x,y,w*clamp(val)/100,3,ink);}

@@ -17,7 +17,7 @@
   "themes": [
     {
       "scenes": "classic_scenes.png",
-      "scenes_sha256": "0d46d5c1ee2cf588cef19817e1f29ef6d4fee8c51dba8e63dffd7bfc0caa0c11",
+      "scenes_sha256": "da7c39579129240199e62d638681d90d73e124d6d4180e1913ee780a1fd99cbc",
       "id": 0,
       "name": "Classic",
       "file": "classic.png",
@@ -44,16 +44,16 @@
     },
     {
       "scenes": "paper_scenes.png",
-      "scenes_sha256": "1223e954b65a6379e7ca151c009eac33b7d17053fa9fe980a02567bd85348f3a",
+      "scenes_sha256": "4ecf29b02b9ea15c09ff1a345b8b87bc67197fa4be7e1aacbd64b570cfbe7c2a",
       "id": 3,
       "name": "Paper",
       "file": "paper.png",
-      "sha256": "bdb93bf8b025da2cdecc8949cd4fc517f1b46828f31e8a41de68b2bec09b10b3",
-      "rgb565_sha256": "ff7ddacd20dfb7c7b619307d869d0757776230a1a18b462933b134b344fdca2a"
+      "sha256": "65e405982a8854c78a4687e22f2b9040a839e03a8d4d67637fd70d8c548dca27",
+      "rgb565_sha256": "a1895e47508f8bca6ed63b2c0e52b803b6f06788335b64dad5f60711a94019d4"
     },
     {
       "scenes": "orbit_scenes.png",
-      "scenes_sha256": "044481351228ceb7580bf036b7071af23e77d12d64b9abcd448e2c9fa0ed9c89",
+      "scenes_sha256": "dfd75946e6f56195ceb4f5d755ea2497a747ae06ea01f292ba064b0ae1f97c5f",
       "id": 4,
       "name": "Orbit",
       "file": "orbit.png",
@@ -71,12 +71,12 @@
     },
     {
       "scenes": "blocks_scenes.png",
-      "scenes_sha256": "fa6ec940454b350a77e96dbf7075c240cb7bc69c6cbb2cfe161ff8949440dd62",
+      "scenes_sha256": "a2c6b90bc7776de68c67177769df32f4f73f4a17d3fa12434f632f049edd1c30",
       "id": 6,
       "name": "Blocks",
       "file": "blocks.png",
-      "sha256": "a57dfad4ec1fb1f5147441c046ddb2fa1f5c507513f4b16687be9ccec7bb2ad6",
-      "rgb565_sha256": "fb08594fa849b9c16bb3b103c507732d1cc6b133f04a0710d83039894d44c54d"
+      "sha256": "14affd6a98352cb9df6a6a89549184767b8f626e54e3aba7ae55ba25683665a9",
+      "rgb565_sha256": "fcb3cf5c8387e1bbd144676f1cd99331e194d16c955f04e2a77f55e9a9fc0b11"
     },
     {
       "scenes": "terminal_scenes.png",
@@ -89,75 +89,75 @@
     },
     {
       "scenes": "focus_scenes.png",
-      "scenes_sha256": "a52fe21617f653377399c400e694fd14b7b37fbfbe933a763e74c40df9399f2a",
+      "scenes_sha256": "f421ed4651be8bbef134c6a81fc8b5a1c4c9cc93d7ea05bbcab6dd73ae6319b6",
       "id": 8,
       "name": "Focus",
       "file": "focus.png",
-      "sha256": "a997166a22ee4beb7f3cb11734893c40f334293b6a5e11fc332148336bbde0bd",
-      "rgb565_sha256": "be4b783c6c0675de6887ff3f8d5280245568ed026fb270a9f318204edf2b7b5c"
+      "sha256": "3383e460a99d408a48b6e63a18e51a17e6063f684894d1d582dfa4519ba8076b",
+      "rgb565_sha256": "7b4e5969b27a772db68004dc216e1cf4facea68e4766969e4a345f161bf435ea"
     },
     {
       "scenes": "fader_scenes.png",
-      "scenes_sha256": "556c8d241d58a75b234eeb9d440d7cfcc9705c532f182808dff120eead0b4591",
+      "scenes_sha256": "9a5fd689a7e5ec2fdce3c9911f4cdbf9a2df37b125b39ac1401e0d518d98ca56",
       "id": 9,
       "name": "Fader",
       "file": "fader.png",
-      "sha256": "987cd44ff5ee007f7a75f760147877b6fe9f8b71e64233f12fe74be4e7ee1f62",
-      "rgb565_sha256": "8819fdf44f9f4aa9c93e41495e06a4343ba2514693a6669868249dcc366e6841"
+      "sha256": "e6ce66b077a22f6eb3be2ff8553fa15a40d4236bd88b291f21decb2152746ee2",
+      "rgb565_sha256": "57fbbb97ac89b2004598d1e827318611a8e3e08e8fdfd0f7e4ca75e4a412e698"
     },
     {
       "scenes": "cassette_scenes.png",
-      "scenes_sha256": "4996fd4e8d108783122b7ef6b6b4bdf2269f2e3fe8ce39fc4a57e89102b8910c",
+      "scenes_sha256": "8f5b260c0e1a518a5a0c754da411a1ff7e1d65ffcbed4cbaa8c8f29c7872ac4b",
       "id": 10,
       "name": "Cassette",
       "file": "cassette.png",
-      "sha256": "562066846a1f5dfc17e8df2a506cd8c044a3a72509c3ba220ddccbcf31b1da30",
-      "rgb565_sha256": "d0a579855495967ed7eed4eee52ddd5fba3401f98638097bb53c329ffa72c738"
+      "sha256": "4b1fb08bb4e41d711e2a407083e32c2df074ffcb701d5935ade93374ea75d370",
+      "rgb565_sha256": "e31b0be829e722f82c19a51ea0c651a5f5175bb00baa9f0f15a0b5e16121b337"
     },
     {
       "scenes": "dot_grid_scenes.png",
-      "scenes_sha256": "0e0fd9f22b81437fff2a862a2a36725e23d443a27c5fc718d99b2322839ae2a7",
+      "scenes_sha256": "9c8b77f9c8029c7650f03d6816a3145aacda50a287ee4ec68e7aa17ef3ae6fed",
       "id": 11,
       "name": "Dot Grid",
       "file": "dot_grid.png",
-      "sha256": "edd60b1a76d83e241b276bf7837c91385b258ec1838fd43e78584cd98ffbba2c",
-      "rgb565_sha256": "2fe484a4c04ffd8bfd99b31e40cb19993e8b052eb08a3a0d88740bec14b39cfe"
+      "sha256": "9f4432abe546912cac03b82ceae8b197cc7757b5a12ee6f8e5120f3256120029",
+      "rgb565_sha256": "7093690aca47d218cf2c08b560d500d6350c21f0d711b64be7fece619cd45835"
     },
     {
       "scenes": "duo_scenes.png",
-      "scenes_sha256": "0258ef5e6ee7fba23d4530a1c08c0109f57a60faa2857e228b5dd1dad5f6af7d",
+      "scenes_sha256": "8a04ac36d682379c6683036fa8799efe4936e6ce25549dc69dd1148b83c4c98f",
       "id": 12,
       "name": "Duo",
       "file": "duo.png",
-      "sha256": "f4831fc0f4f24aac43b521a55fb414de75c9a8678a848a9653b387d18453cdcf",
-      "rgb565_sha256": "2c395805102b451ad03cd7ff98f6ac38693d0fff72f93a84c517ef0df479ca62"
+      "sha256": "ea06376634836724289eb3aa78d908143aa59386b431cb5a93843d22d3453305",
+      "rgb565_sha256": "5acf1483288f2b7bc37a84fdcc99831225114bbb83ff639bc6c008bd0e129f7d"
     },
     {
       "scenes": "scope_scenes.png",
-      "scenes_sha256": "a7c7dbf84895962b6ec99263cc996eca4b2486f34d5f79a369026b868df82dc7",
+      "scenes_sha256": "f5192581b2dd37c9655c645de28b574ecb802e6389e13e76fabed3dd9f744222",
       "id": 13,
       "name": "Scope",
       "file": "scope.png",
-      "sha256": "095e712b385cf7418e6728e047f6b27d5ae0da7abf87338db40e5a97907e1e87",
-      "rgb565_sha256": "d7f81b11c2e1a4c82b7810f600942ae32bb9aad309ad467fcd9e418e8cfe04ab"
+      "sha256": "02c94cb875e6c46254afc8f5d945931adf1ac928643d0a6808b41e3f1d984430",
+      "rgb565_sha256": "e74e470c929cce51a599027c5a5b5ba2b18a7d539a6a2ff60fe18fe5a40901f4"
     },
     {
       "scenes": "dial_scenes.png",
-      "scenes_sha256": "65ddb29b7302e079a7704552d200a9730f99f2ec64451c057cf9aa953b6284e3",
+      "scenes_sha256": "e23e0bfaf70945f6392303cb035dda8a397c45e6d1ff0a826fc38a4e9df4fadc",
       "id": 14,
       "name": "Dial",
       "file": "dial.png",
-      "sha256": "234f043fc5aff868c4b6b8938cc76345d40501b0db1c8955508aadc023a93549",
-      "rgb565_sha256": "4541a21401443c53159f87e872c439b6027c2e0e15536bc3ec305fb8828df570"
+      "sha256": "9327ae453c3c5c2177a012d5d9a637e99c2e2f2c637abc315fcac8d03a25fd4b",
+      "rgb565_sha256": "10702b44bcc0b66e580e78d487a2e5b5c3e78ee33019c973b2116caadbfdbae8"
     },
     {
       "scenes": "queue_scenes.png",
-      "scenes_sha256": "8622f08ceec068d5d434549ad7ef035d666158ab95a8d9d3a825544e83f63b8b",
+      "scenes_sha256": "8f8245883ade4fcf46850a0fa7e5405573ae1ee66df4dc27ed0d796c8520892a",
       "id": 15,
       "name": "Queue",
       "file": "queue.png",
-      "sha256": "7e71ee2f44d0cf586d1f5ae562ab1a059ca2270f8f3d4afdc2266a7a78394a1f",
-      "rgb565_sha256": "b51dfc0c4e1f96963c04c7a762e67f77d7cb801781950eec24b93a23a060f63d"
+      "sha256": "0769f17023df550735eb53e6e0f5a74cb8f80179d9cb4a03716e0dd4fc7c5244",
+      "rgb565_sha256": "1e4c87bda028d2cb7108a8eb2fd923a5a127249d41efafcad3aea8a945b1b787"
     }
   ],
   "provenance": "Actual production Display.cpp/ThemeRenderer.cpp; native RGB565 memory flush",
@@ -172,11 +172,12 @@
   },
   "lvgl_archive_sha256": "83b7325a4b78cbb19a39f3ac75346c8086926d7faeab5ff2d825c20da0bbdb46",
   "rendering_sources_sha256_lf": {
-    "src/Config.h": "07ee2d555fd5cea58abfd45d9717ebbbe42d4af4a7254013b14a017f2519f8ec",
-    "src/Display.cpp": "c2744779c265f226f53237825449b8737514ae84dd3555c19a6c75d7793f21f1",
-    "src/Display.h": "fc8a9a072098b3627770011a6dd8a30766b73fef1b7b3f93caed8133187dc7e0",
+    "src/Config.h": "3af3d69560d86caf87d08ff647d477907f06197fe680ecf9f72dd09654aeff81",
+    "src/Display.cpp": "fa2a37385b02a354d0f665b5e0c08fea365dcf1b96d0ce14662211bb32294a62",
+    "src/Display.h": "a18f1391eb3996dea6c4e81cfd0efeb8b5b388d28107c995695424961ad07b77",
     "src/Enums.h": "abd0a4d14f6cc841bf55f0d5d4a0491bf491084cf41b095cda58f0c62194a500",
     "src/Structs.h": "7602a3ad1898403574032d961406c0e35fd053c5f215538120d3c8ba1f417253",
+    "src/TouchUI.h": "cfca720cf8709689426f2bba3de2cb8940e1179079212a06201d23ab275f7bee",
     "src/lv_conf.h": "0c43340cee5a3927bf25b5c6baf676aaab98a122d3f983de6b8bb29882a6c808",
     "src/lv_font_dseg_90_bpp1.c": "5d3f76eae8c8771a6b28ec88781e0b5f8f468191e437ca8ad2ff1c07eadf8806",
     "src/lv_font_vn_10.c": "8987b34b9c9f8a21dc937ca816d2bf65032edcfddfc02a56a2f7722bcb9cb397",
@@ -188,11 +189,11 @@
     "src/ui/Input.h": "cb955ddeb274ada1bc5d3d5ab5f2f80783cbc971b34e4a352c5abd537e024c26",
     "src/ui/LegacyAliasBegin.inc": "2d588b611028c1e41a37f882c62f212ad266e9a2aad1c4fa33c931e9c4c9c069",
     "src/ui/LegacyAliasEnd.inc": "1c0dc779faccdfa3bb38592ebe4aadfcc3a645d518efefaa0be7c8428c4f6b45",
-    "src/ui/ThemeDispatch.inc": "64dd59fca321b4a83c62307ad40dc4742d0207b227d5972e8b0399c8b69bc63b",
+    "src/ui/ThemeDispatch.inc": "95afc0c676aebeded14aa08fa8e057000d068238a4ec0946d41d074fa03e91da",
     "src/ui/ThemeLogo.c": "e9aa4e1351c92100484caa549e5db6fccd3a5f23170ccb5ee97ed396a53c7c36",
     "src/ui/ThemeLogo.h": "ae95cc0e0ed589efeebcd54adf147362105ed0306900ebe9ef40f05c7da19d6c",
-    "src/ui/ThemeRenderer.cpp": "d4bb2b6cdd55bdd719ed79dbe775ff7152f610a0c4e7d7568cd7a36502e0a544",
-    "src/ui/ThemeRenderer.h": "830f93360fea159f6a94b8cf55747caa145a345118a8f9a1236cb2f2fd1465cf",
+    "src/ui/ThemeRenderer.cpp": "60e23427a38ecf84dffc253977f7b7754fea68c6a1d09634fe937247840c258b",
+    "src/ui/ThemeRenderer.h": "73ba8249eafaa414dc32c633d1f729602f78c2f9cddd0863c16fa19154612fb3",
     "src/ui/modules/Display.h": "6df6471240ce0b895d87eec67dcf2c9e8db583d8694802f7398e6095b9e9f664",
     "src/ui/modules/DisplayClock.inc": "d520118cb27f7b282b63eefd6689b7cb996afc9051b78c7794e6e6197e1e0cf4",
     "src/ui/modules/DisplayClockArt.inc": "9b15db5f4014d910419aac07a4260349c958d838d52a1e7bd456173704d5ba74",
@@ -200,20 +201,20 @@
     "src/ui/modules/DisplayClockArtHands.inc": "e279530177142e6b671bdbd3a412c406838388981c3755bfbfb2e675f54d6e5d",
     "src/ui/modules/DisplayClockArtHelpers.inc": "e0c5aa3779cd2f240dbd13f37a918dce05f1be75c3dec1722ec5697dd68def28",
     "src/ui/modules/DisplayClockArtWords.inc": "83fa32ccba82317681199813f5eb72b43891f51825eaf55b2fafd24fddb55a52",
-    "src/ui/modules/DisplayClockSelect.inc": "e86db3db081f58a2d246224b75258e8e4900a1ebfd3edb251577b1c578e66898",
+    "src/ui/modules/DisplayClockSelect.inc": "2948a6822c9db6a262618e7ef7bc87880680fca8542f988c0ba9e021ec6b6e4f",
     "src/ui/modules/DisplayClockStyles.inc": "6952555781377a58b848d377a96e8f46832a80f954e09ba46aa56759ae4dddfa",
-    "src/ui/modules/DisplayCoreState.inc": "2f3db0520a67429f569d42c00626570317b409bbdba2b2f619db3ca70fb640dd",
-    "src/ui/modules/DisplayGameLifecycle.inc": "2c757be59d9bdf2dc169b7a43ed34c656fbd47a5d72fe41d382168f0ac615a97",
+    "src/ui/modules/DisplayCoreState.inc": "2b54a904e99c7d29895f17975f7612d9a638dfd74f81ed80b103e1a21023708d",
+    "src/ui/modules/DisplayGameLifecycle.inc": "483838acf48ad1949031d5a2af2def52402b0459bc8913eaeed465b7c05f2795",
     "src/ui/modules/DisplayHealth.inc": "edd5187ed46b2477069c2efc0a1a90df063b58652935bf1347e4cff956c03b7a",
-    "src/ui/modules/DisplayMixerMedia.inc": "df0bde45dfb237badb47a0396d124120f33cc804c1a2aaae57c9e39882dafa01",
-    "src/ui/modules/DisplayShellLifecycle.inc": "bbd2d5dd7d17477519c4177d8e7d71c420f624e4ef876e7693449a8e2db6ac57",
-    "src/ui/modules/DisplayStandalone.inc": "8584c8f1620e50ee476e7302751c05fc0bf4bde042d027acd53c0055c924a5c4",
+    "src/ui/modules/DisplayMixerMedia.inc": "b9df6cad3d3e2c8bbd4aa7c3f5dc6a07e0e942f792a41f1c3234db1414119339",
+    "src/ui/modules/DisplayShellLifecycle.inc": "5b2b656776c2d65515a78e7a3e2f84967af22aef45d773a17e4eb7e1011b1359",
+    "src/ui/modules/DisplayStandalone.inc": "8839458e586fc018be2e39041cd36176b64c378cb58aa07911aeec4f6a66234a",
     "src/ui/modules/DisplayThemeShell.inc": "ba620efbaf56fbe42f7a7adfe75af6e2dcf7ce0eb46209aecc896e7f273a30ab",
     "src/ui/modules/Input.h": "83eca7e9c36ce7fdcf36aaa1f074f7a4baef64f0456b7a7f70a569657f247771",
-    "src/ui/themes/Blocks.inc": "3e4dccb88b6eef61c548012ca80bc3ddce20a5b16d77f926a43f583b4344d7aa",
-    "src/ui/themes/Extended.inc": "881badaf196eeca76ba03b3fd9d748a2ba470e24d5be73592dad7ded10f85698",
-    "src/ui/themes/Orbit.inc": "3be773e646eb8f11d9c31ba3cbe4ffde1f97c6672cd2adef39108e815da10c16",
-    "src/ui/themes/Paper.inc": "52f115006ee85587dd88b94e7ce9bb6e23f8f2bddeaac60299b213c15e046f4d",
+    "src/ui/themes/Blocks.inc": "568b07f0aa8095e6f1fc11bad5910f8645628731cc81e68d56c0d4be5cb22332",
+    "src/ui/themes/Extended.inc": "3e582011658c69ea301b11ba1d3440a7af38f7224609f540114b52c13d191811",
+    "src/ui/themes/Orbit.inc": "1c5fe41053ed9c9d77a48435479af8ba8d7f879ae7ed6802d98851bde2a0a3b9",
+    "src/ui/themes/Paper.inc": "1758fd376ab72b3942bd6a1970365bbb0ba1ac2a13c121d7e0444430d81e0168",
     "src/ui/themes/Pixel.inc": "4a532ab3719afb03fd91b94b070d9f3335359327115b9054190bbab788855f5e",
     "src/ui/themes/Studio.inc": "ef164a1b71d43f415fa8ca5e96b15c42de4e8b96b9bfec56090141257089fc89",
     "src/ui/themes/Terminal.inc": "b54a1234fd7159f5c69243fe6fd5becb743c68fcb9b3cf67411592a09da2790a",
@@ -228,6 +229,6 @@
     "stable_largest_free_block": 57896,
     "stable_objects": 6,
     "max_host_lvgl_heap_bytes": 19424,
-    "rendered_frames": 12147
+    "rendered_frames": 13251
   }
 }

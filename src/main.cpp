@@ -8,6 +8,7 @@
 #include "ui/ThemeRenderer.h"
 #include "LedPreview.h"
 #include "Input.h"
+#include "TouchUI.h"
 #include <Adafruit_NeoPixel.h>
 #include <Preferences.h>
 
@@ -45,6 +46,10 @@ TimeData g_TimeData;
 uint32_t g_TimeSyncMillis = 0;
 bool g_TimeValid = false;
 bool g_ClockMode = false;
+static TouchUI::Pointer touchPointer;
+static bool touchMenu = false;
+static bool awaitingSession = false;
+static TouchUI::Screen displayedTouchScreen{};
 uint32_t g_LastVolumeActivity = 0; // tracks last audio/volume change
 
 // Lighting
@@ -57,6 +62,7 @@ uint8_t GetIndexForMode(DisplayMode mode);
 bool ProcessEncoderRotation();
 bool ProcessEncoderButton();
 bool ProcessTouch();
+static TouchUI::Screen CurrentTouchScreen();
 bool RefreshDisplaySleepState();
 bool ProcessSleep();
 bool ProcessClockStandby();
@@ -160,7 +166,16 @@ void loop()
         }
     }
 
+    const DisplayMode oldMode = g_SessionInfo.mode;
+    const uint8_t oldIndex = g_SessionInfo.current;
     Command command = Communications::Read();
+    if (command == Command::CURRENT_SESSION) awaitingSession = false;
+    if (command == Command::SESSION_INFO &&
+        (oldMode != g_SessionInfo.mode || oldIndex != g_SessionInfo.current)) {
+        awaitingSession = g_SessionInfo.mode != MODE_HEALTH;
+        touchMenu = false;
+        touchPointer.cancel();
+    }
     if (command == Command::METER_LEVEL && Display::DeviceTheme() == 13 && !g_ClockMode && !g_DisplayAsleep)
         ThemeUI::RecordMeter(g_MeterData.current);
     const bool extendedTheme = command == Command::UI_THEME_EXT;
@@ -182,6 +197,10 @@ void loop()
             themeRequestId = request.requestId;
             themeStatus = prepared.status;
             g_DisplayDirty = g_DisplayDirty || prepared.render;
+            if (prepared.render) {
+                touchPointer.cancel();
+                touchMenu = false;
+            }
         }
     }
 
@@ -289,7 +308,12 @@ void loop()
 
     if (g_DisplayDirty || ProcessDisplayScroll())
     {
+        if (g_DisplayAsleep || g_ClockMode || g_SessionInfo.mode == MODE_SPLASH) {
+            touchPointer.cancel();
+            touchMenu = false;
+        }
         UpdateDisplay();
+        displayedTouchScreen = CurrentTouchScreen();
     }
 
     Display::Update();
@@ -331,6 +355,8 @@ void ResetState()
     LedPreview::Cancel();
     g_Pixels.setBrightness(g_Settings.ledBrightness);
     // State
+    touchMenu = awaitingSession = false;
+    touchPointer.cancel();
     g_SessionInfo = SessionInfo();
     g_Sessions[SessionIndex::INDEX_PREVIOUS] = SessionData();
     g_Sessions[SessionIndex::INDEX_CURRENT] = SessionData();
@@ -380,6 +406,7 @@ int8_t ComputeAcceleratedVolume(int8_t encoderDelta, uint32_t deltaTime, int16_t
 void PreviousSession(void)
 {
     if (!CanScrollLeft()) return;
+    awaitingSession = true;
     if (g_SessionInfo.current == 0)
         g_SessionInfo.current = g_SessionInfo.sessions[GetIndexForMode(g_SessionInfo.mode)];
     g_SessionInfo.current--;
@@ -391,6 +418,7 @@ void PreviousSession(void)
 void NextSession(void)
 {
     if (!CanScrollRight()) return;
+    awaitingSession = true;
     g_SessionInfo.current = (g_SessionInfo.current + 1) % g_SessionInfo.sessions[GetIndexForMode(g_SessionInfo.mode)];
     g_Sessions[SessionIndex::INDEX_PREVIOUS] = g_Sessions[SessionIndex::INDEX_CURRENT];
     g_Sessions[SessionIndex::INDEX_CURRENT] = g_Sessions[SessionIndex::INDEX_NEXT];
@@ -437,6 +465,8 @@ bool ProcessEncoderRotation()
     interrupts();
 
     if (encoderSteps == 0) return false;
+    touchPointer.cancel();
+    if (touchMenu) { touchMenu = false; return true; }
 
     uint32_t deltaTime = g_Now - g_LastSteps;
     g_LastSteps = g_Now;
@@ -462,6 +492,33 @@ bool ProcessEncoderRotation()
     return true;
 }
 
+static void ActivateSelection()
+{
+    g_ModeStates.states[g_SessionInfo.mode] = (g_ModeStates.states[g_SessionInfo.mode] + 1) % (g_SessionInfo.mode != DisplayMode::MODE_GAME ? STATE_MAX : STATE_GAME_MAX);
+    Communications::Write(Command::MODE_STATES);
+
+    // Pressing a browsed Input/Output device selects it as the Windows
+    // default, then enters the edit screen. Previously tap only changed
+    // screens, so the desktop never received the isDefault request.
+    if ((g_SessionInfo.mode == DisplayMode::MODE_OUTPUT ||
+         g_SessionInfo.mode == DisplayMode::MODE_INPUT) &&
+        g_ModeStates.states[g_SessionInfo.mode] == STATE_EDIT &&
+        !g_Sessions[SessionIndex::INDEX_CURRENT].data.isDefault)
+    {
+        g_Sessions[SessionIndex::INDEX_CURRENT].data.isDefault = true;
+        Communications::Write(Command::VOLUME_CURR_CHANGE);
+    }
+
+    if (g_SessionInfo.mode == DisplayMode::MODE_GAME && g_ModeStates.states[g_SessionInfo.mode] == STATE_SELECT_B)
+    {
+        g_Sessions[SessionIndex::INDEX_ALTERNATE] = g_Sessions[SessionIndex::INDEX_CURRENT];
+        Communications::Write(Command::ALTERNATE_SESSION);
+        if (CanScrollRight()) NextSession();
+        else if (CanScrollLeft()) PreviousSession();
+    }
+    Display::ResetTimers();
+}
+
 bool ProcessEncoderButton()
 {
     Input::ButtonEvent readButtonEvent = Input::none;
@@ -472,6 +529,10 @@ bool ProcessEncoderButton()
 
     // The first button event while asleep only wakes the display. This also
     // covers double-tap so waking cannot accidentally mute/reset a volume.
+    if (readButtonEvent != Input::none) {
+        touchPointer.cancel();
+        if (touchMenu) { touchMenu = false; return true; }
+    }
     if (readButtonEvent != Input::none && g_DisplayAsleep)
         return true;
 
@@ -479,28 +540,7 @@ bool ProcessEncoderButton()
     {
         if (g_DisplayAsleep) return true;
         if (g_SessionInfo.mode == DisplayMode::MODE_HEALTH) return true;
-        g_ModeStates.states[g_SessionInfo.mode] = (g_ModeStates.states[g_SessionInfo.mode] + 1) % (g_SessionInfo.mode != DisplayMode::MODE_GAME ? STATE_MAX : STATE_GAME_MAX);
-        Communications::Write(Command::MODE_STATES);
-
-        // Pressing a browsed Input/Output device selects it as the Windows
-        // default, then enters the edit screen. Previously tap only changed
-        // screens, so the desktop never received the isDefault request.
-        if ((g_SessionInfo.mode == DisplayMode::MODE_OUTPUT ||
-             g_SessionInfo.mode == DisplayMode::MODE_INPUT) &&
-            g_ModeStates.states[g_SessionInfo.mode] == STATE_EDIT &&
-            !g_Sessions[SessionIndex::INDEX_CURRENT].data.isDefault)
-        {
-            g_Sessions[SessionIndex::INDEX_CURRENT].data.isDefault = true;
-            Communications::Write(Command::VOLUME_CURR_CHANGE);
-        }
-
-        if (g_SessionInfo.mode == DisplayMode::MODE_GAME && g_ModeStates.states[g_SessionInfo.mode] == STATE_SELECT_B)
-        {
-            g_Sessions[SessionIndex::INDEX_ALTERNATE] = g_Sessions[SessionIndex::INDEX_CURRENT];
-            Communications::Write(Command::ALTERNATE_SESSION);
-            NextSession();
-        }
-        Display::ResetTimers();
+        ActivateSelection();
         return true;
     }
     else if (readButtonEvent == Input::doubleTap)
@@ -537,6 +577,7 @@ bool ProcessEncoderButton()
             Communications::Write(Command::MODE_STATES);
         }
         g_SessionInfo.current = 0;
+        awaitingSession = g_SessionInfo.mode != MODE_HEALTH;
         // Keep the last valid label/volume visible while the desktop resolves
         // and sends the preferred session for the new mode. Clearing here
         // caused a persistent "---" whenever that response was delayed.
@@ -547,79 +588,118 @@ bool ProcessEncoderButton()
     return false;
 }
 
+static TouchUI::Screen CurrentTouchScreen()
+{
+    const auto mode = g_SessionInfo.mode;
+    const uint8_t state = g_ModeStates.states[mode];
+    const bool selecting = mode == MODE_GAME ? state != STATE_GAME_EDIT : state == STATE_NAVIGATE;
+    return {Display::DeviceTheme(), uint8_t(mode), state, g_SessionInfo.current,
+            uint8_t(g_Sessions[INDEX_CURRENT].data.id), uint8_t(g_Sessions[INDEX_ALTERNATE].data.id),
+            touchMenu, selecting, uint8_t(g_Sessions[INDEX_PREVIOUS].data.id),
+            uint8_t(g_Sessions[INDEX_NEXT].data.id)};
+}
+
+static bool ValidTouchSession(uint8_t slot)
+{
+    return !awaitingSession && g_SessionInfo.sessions[GetIndexForMode(g_SessionInfo.mode)] > 0 &&
+           g_Sessions[slot].data.id != 0 && g_Sessions[slot].name[0] != 0;
+}
+
+static void ApplyTouch(const TouchUI::Result& result)
+{
+    using TouchUI::Action;
+    const auto action = result.hit.action;
+    const uint8_t slot = result.hit.target;
+    const auto mode = g_SessionInfo.mode;
+    if (action == Action::None) return;
+    if (action == Action::Menu || action == Action::Back) {
+        touchMenu = action == Action::Menu;
+        return;
+    }
+    if (action == Action::Mode) {
+        const auto next = DisplayMode(slot);
+        if (next != MODE_HEALTH && !g_SessionInfo.sessions[GetIndexForMode(next)]) return;
+        touchMenu = false;
+        if (next == mode) return;
+        g_SessionInfo.mode = next;
+        g_SessionInfo.current = 0;
+        awaitingSession = next != MODE_HEALTH;
+        if (next == MODE_GAME) {
+            g_ModeStates.states[next] = STATE_SELECT_A;
+            Communications::Write(Command::MODE_STATES);
+        }
+        Communications::Write(Command::SESSION_INFO);
+        Display::ResetTimers();
+        return;
+    }
+    if (!ValidTouchSession(INDEX_CURRENT)) return;
+    switch (action) {
+        case Action::Browse:
+            g_ModeStates.states[mode] = mode == MODE_GAME
+                ? (slot == INDEX_ALTERNATE ? STATE_SELECT_A : STATE_SELECT_B) : STATE_NAVIGATE;
+            Communications::Write(Command::MODE_STATES);
+            Display::ResetTimers();
+            break;
+        case Action::Previous:
+        case Action::Next: {
+            const bool prev = action == Action::Previous;
+            if (!ValidTouchSession(prev ? INDEX_PREVIOUS : INDEX_NEXT)) return;
+            if (prev) PreviousSession();
+            else NextSession();
+            Display::ResetTimers();
+            break;
+        }
+        case Action::Confirm:
+            ActivateSelection();
+            break;
+        case Action::Mute:
+        case Action::Level: {
+            if (!ValidTouchSession(slot)) return;
+            auto& data = g_Sessions[slot].data;
+            if (action == Action::Mute) data.isMuted = !data.isMuted;
+            else {
+                if (result.value < 0 || result.value > 100 || result.value == data.volume) return;
+                data.volume = result.value;
+            }
+            g_LastSteps = g_Now;
+            Communications::Write(slot == INDEX_CURRENT ? Command::VOLUME_CURR_CHANGE : Command::VOLUME_ALT_CHANGE);
+            break;
+        }
+        default: break;
+    }
+}
+
 bool ProcessTouch()
 {
-    Input::TouchEvent event = Input::ConsumeTouchEvent();
-    if (event == Input::TouchEvent::None)
-        return false;
-
-    // The first gesture wakes an idle-sleeping display without changing
-    // anything. Host sleep remains authoritative until the PC resumes.
-    if (g_DisplayAsleep)
-    {
+    // Gesture history remains available on the offline hardware test screen.
+    // Never synthesize a button event from a gesture-only report.
+    Input::ConsumeTouchEvent();
+    static uint32_t processed = 0;
+    const uint32_t sample = Input::TouchSampleCounter();
+    if (sample == processed) return false;
+    processed = sample;
+    const uint8_t fingers = Input::LastTouchFingers();
+    const auto screen = CurrentTouchScreen();
+    TouchUI::Point point{};
+    const bool valid = !fingers || TouchUI::toScreen(Input::LastTouchX(), Input::LastTouchY(), TOUCH_ROTATION, point);
+    const bool awake = !g_DisplayAsleep && !g_ClockMode && !g_PcAsleep;
+    const bool online = g_HeartbeatTimeout && int32_t(g_HeartbeatTimeout-g_Now)>0;
+    const bool enabled = awake && online && valid && screen.mode != MODE_SPLASH &&
+                         Display::ActiveDeviceTheme() == screen.theme && screen.same(displayedTouchScreen);
+    const auto result = touchPointer.sample(screen, g_Now, fingers, point, enabled);
+    if (g_PcAsleep) return false;
+    if (fingers == 1 && valid && !awake) {
         g_ClockMode = false;
+        return true; // discard the entire waking contact, including its release
+    }
+    if (result.hit.action != TouchUI::Action::None) {
+        ApplyTouch(result);
         return true;
     }
-
-    if (g_SessionInfo.mode == DisplayMode::MODE_SPLASH)
-        return true;
-
-    if (g_SessionInfo.mode == DisplayMode::MODE_HEALTH)
-    {
-        if (event == Input::TouchEvent::LongPress)
-            Input::g_ButtonEvent = Input::hold;
-        return true;
+    if (fingers == 1 && valid) {
+        g_LastActivity = g_LastVolumeActivity = g_Now;
     }
-
-    if (event == Input::TouchEvent::Tap)
-    {
-        Input::g_ButtonEvent = Input::tap;
-        return true;
-    }
-    if (event == Input::TouchEvent::DoubleTap)
-    {
-        Input::g_ButtonEvent = Input::doubleTap;
-        return true;
-    }
-    if (event == Input::TouchEvent::LongPress)
-    {
-        Input::g_ButtonEvent = Input::hold;
-        return true;
-    }
-
-    if (event == Input::TouchEvent::SwipeLeft)
-    {
-        PreviousSession();
-        Display::ResetTimers();
-        return true;
-    }
-    if (event == Input::TouchEvent::SwipeRight)
-    {
-        NextSession();
-        Display::ResetTimers();
-        return true;
-    }
-
-    int8_t delta = event == Input::TouchEvent::SwipeUp
-        ? TOUCH_VOLUME_STEP
-        : -TOUCH_VOLUME_STEP;
-    int8_t index = (g_SessionInfo.mode == DisplayMode::MODE_GAME &&
-                    g_ModeStates.states[g_SessionInfo.mode] == STATE_GAME_EDIT)
-        ? SessionIndex::INDEX_ALTERNATE
-        : SessionIndex::INDEX_CURRENT;
-
-    uint8_t previous = g_Sessions[index].data.volume;
-    g_Sessions[index].data.volume = constrain(
-        (int16_t)previous + delta,
-        0,
-        100
-    );
-    g_LastSteps = g_Now;
-
-    if (previous != g_Sessions[index].data.volume)
-        Communications::Write((Command)((int8_t)Command::VOLUME_CURR_CHANGE + index));
-
-    return true;
+    return false;
 }
 
 bool RefreshDisplaySleepState()
@@ -760,6 +840,11 @@ void UpdateDisplay()
         uint8_t h, m, s;
         GetCurrentTime(h, m, s);
         Display::ClockScreen(h, m, s);
+        return;
+    }
+
+    if (touchMenu) {
+        Display::TouchMenuScreen(g_SessionInfo.mode);
         return;
     }
 

@@ -289,7 +289,7 @@ def read_png_pixels(path: Path, height=240) -> bytes:
 def rendering_sources() -> dict[str, str]:
     paths = [p for p in (ROOT / "src/ui").rglob("*") if p.is_file() and p.suffix in (".h", ".inc", ".c", ".cpp")]
     paths += [ROOT / name for name in FONT_FILES]
-    paths += [ROOT / "src" / name for name in ("Display.cpp", "Display.h", "Config.h", "Enums.h", "Structs.h", "lv_conf.h")]
+    paths += [ROOT / "src" / name for name in ("Display.cpp", "Display.h", "Config.h", "Enums.h", "Structs.h", "TouchUI.h", "lv_conf.h")]
     return {p.relative_to(ROOT).as_posix(): sha(p, normalized_text=True) for p in sorted(paths)}
 
 

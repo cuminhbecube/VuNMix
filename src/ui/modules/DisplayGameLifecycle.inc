@@ -108,7 +108,7 @@
         lv_obj_t* valA = (lv_obj_t*)lv_obj_get_user_data(s_faderA);
         if (valA) {
             String vA = String(altSession->data.volume);
-            lv_label_set_text(valA, vA.c_str());
+            lv_label_set_text(valA, altSession->data.isMuted ? "MUTE" : vA.c_str());
         }
 
         // Update fader B
@@ -116,7 +116,7 @@
         lv_obj_t* valB = (lv_obj_t*)lv_obj_get_user_data(s_faderB);
         if (valB) {
             String vB = String(curSession->data.volume);
-            lv_label_set_text(valB, vB.c_str());
+            lv_label_set_text(valB, curSession->data.isMuted ? "MUTE" : vB.c_str());
         }
 
         // Names

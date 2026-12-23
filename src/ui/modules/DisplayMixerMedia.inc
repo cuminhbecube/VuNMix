@@ -183,7 +183,11 @@
             s_subLabelB = lv_label_create(panel);
             lv_obj_set_style_text_font(s_subLabelB, &lv_font_montserrat_14, LV_PART_MAIN);
             lv_obj_set_style_text_color(s_subLabelB, lv_color_hex(COL_ON_SURFACE_V), LV_PART_MAIN);
-            lv_obj_align(s_subLabelB, LV_ALIGN_BOTTOM_MID, 0, -10);
+            lv_obj_align(s_subLabelB, LV_ALIGN_RIGHT_MID, -14, -10);
+            s_volLabelB = lv_label_create(panel);
+            lv_obj_set_style_text_font(s_volLabelB, &lv_font_montserrat_14, LV_PART_MAIN);
+            lv_obj_set_style_text_color(s_volLabelB, lv_color_hex(COL_ON_SURFACE_V), LV_PART_MAIN);
+            lv_obj_align(s_volLabelB, LV_ALIGN_LEFT_MID, 14, -10);
         }
 
         // Update
@@ -194,10 +198,8 @@
         if (name.length() == 0) name = "---";
         lv_label_set_text(s_titleLabel, name.c_str());
 
-        String arrows = "";
-        if (canScrollLeft) arrows += LV_SYMBOL_LEFT "  ";
-        if (canScrollRight) arrows += LV_SYMBOL_RIGHT;
-        lv_label_set_text(s_subLabelB, arrows.c_str());
+        lv_label_set_text(s_volLabelB, canScrollLeft ? LV_SYMBOL_LEFT : "");
+        lv_label_set_text(s_subLabelB, canScrollRight ? LV_SYMBOL_RIGHT : "");
     }
 
     // =========================================================
