@@ -310,6 +310,7 @@ class DeviceLifecycleMixin:
                 self._update_only_connected = True
             return
         parsed_version = version_tuple(firmware_version)
+        self.serial.led_preview_supported = bool(parsed_version and parsed_version >= (0, 5, 1))
         self.serial.extended_clock_styles_supported = (
             parsed_version is not None and parsed_version >= (0, 4, 21)
         )

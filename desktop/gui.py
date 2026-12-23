@@ -328,7 +328,7 @@ class SettingsDialog(FluentViewsMixin):
 
         # LED Brightness
         self._brightness_var = tk.DoubleVar(value=self.config.device_settings.led_brightness)
-        add_row(device_card, "LED brightness", lambda r: ctk.CTkSlider(r, from_=0, to=255, variable=self._brightness_var, width=164, height=18, command=self._on_brightness_change), "Preview changes on a connected device")
+        add_row(device_card, "LED brightness", lambda r: ctk.CTkSlider(r, from_=0, to=255, variable=self._brightness_var, width=164, height=18, command=self._on_brightness_change), "Live preview needs firmware v0.5.1+")
 
         # Runtime color controls. Keep all four existing protocol colors but
         # expose them in one compact row so the settings window stays usable.
@@ -608,6 +608,7 @@ class SettingsDialog(FluentViewsMixin):
         self._window.geometry(f"+{x}+{y}")
 
     def _on_window_close(self):
+        self._cancel_led_preview()
         if self._window:
             # Keep one Tcl interpreter alive. Recreating Tk roots on new
             # threads is unstable after repeated/long-lived tray sessions.
@@ -976,7 +977,7 @@ class SettingsDialog(FluentViewsMixin):
         self._firmware_status_var.set(text)
 
     def _refresh_favorites_label(self):
-        favorites = sorted(set(self.config.favorite_apps))
+        favorites = sorted(set(getattr(self, "_draft_favorites", self.config.favorite_apps)))
         if favorites:
             text = ", ".join(favorites[:4])
             if len(favorites) > 4:
@@ -993,7 +994,7 @@ class SettingsDialog(FluentViewsMixin):
         if current is not None and current.is_alive():
             return
 
-        favorites = list(self.config.favorite_apps)
+        favorites = list(getattr(self, "_draft_favorites", self.config.favorite_apps))
 
         def load():
             try:
@@ -1041,7 +1042,7 @@ class SettingsDialog(FluentViewsMixin):
         frame.pack(fill="both", expand=True, padx=10, pady=10)
 
         vars_by_name = {}
-        selected = set(self.config.favorite_apps)
+        selected = set(getattr(self, "_draft_favorites", self.config.favorite_apps))
         if not names:
             ctk.CTkLabel(
                 frame,
@@ -1060,10 +1061,9 @@ class SettingsDialog(FluentViewsMixin):
         buttons.pack(fill="x", padx=10, pady=(0, 10))
 
         def apply_selection():
-            self.config.favorite_apps = sorted(
+            self._draft_favorites = sorted(
                 name for name, var in vars_by_name.items() if var.get()
             )
-            self.controller.audio.set_favorite_apps(self.config.favorite_apps)
             self._refresh_favorites_label()
             self._mark_settings_dirty()
             picker.destroy()
@@ -1137,8 +1137,15 @@ class SettingsDialog(FluentViewsMixin):
             port = self._com_var.get().strip()
             if not port:
                 return
+            import copy
+            staged = copy.copy(self.config)
+            staged.com_port = port
+            try:
+                staged.save()
+            except OSError as exc:
+                messagebox.showerror("Save failed", str(exc), parent=self._window)
+                return
             self.config.com_port = port
-            self.config.save()
 
             def action():
                 self.controller.stop()
@@ -1189,22 +1196,28 @@ class SettingsDialog(FluentViewsMixin):
                              text_color=self._led_text_color(selected))
         self._mark_settings_dirty()
 
-        # Preview on hardware without mutating the saved config until Save.
-        if self.controller._device_connected:
-            import copy
-            from protocol import Color, Command
+        self._send_led_preview()
 
-            preview_settings = copy.deepcopy(self.config.device_settings)
-            for color_key, color_values in self._led_color_values.items():
-                setattr(
-                    preview_settings,
-                    color_key,
-                    Color.from_list(color_values),
-                )
-            self.controller.serial.send_command(
-                Command.SETTINGS,
-                preview_settings.pack(),
-            )
+    def _send_led_preview(self):
+        from protocol import Color, Command
+        serial = self.controller.serial
+        if not (self.controller._device_connected and getattr(serial, "led_preview_supported", False)):
+            return
+        # LED-only, volatile, and scoped to this verified USB connection.
+        generation = serial.connection_generation
+        colors = b"".join(Color.from_list(self._led_color_values[key]).pack()
+                          for key in ("volume_min_color", "volume_max_color",
+                                      "mix_channel_a_color", "mix_channel_b_color"))
+        payload = colors + bytes([int(self._brightness_var.get())])
+        if serial.send_command(Command.LED_PREVIEW, payload, expected_generation=generation):
+            self._preview_generation = generation
+
+    def _cancel_led_preview(self):
+        from protocol import Command
+        generation = getattr(self, "_preview_generation", None)
+        if generation is not None:
+            self.controller.serial.send_command(Command.LED_PREVIEW, b"", expected_generation=generation)
+            self._preview_generation = None
 
     @staticmethod
     def _led_text_color(rgb):
@@ -1230,7 +1243,7 @@ class SettingsDialog(FluentViewsMixin):
         return (
             tuple(variable.get() for variable in self._settings_vars),
             tuple((key, tuple(value)) for key, value in self._led_color_values.items()),
-            tuple(sorted(set(self.config.favorite_apps))),
+            tuple(sorted(set(getattr(self, "_draft_favorites", self.config.favorite_apps)))),
             self._com_var.get() if self._com_selection_pending else self.config.com_port,
         )
 
@@ -1255,7 +1268,7 @@ class SettingsDialog(FluentViewsMixin):
             device_form = (tuple(var.get() for var in self._device_settings_vars),
                            self._settings_form_snapshot()[1])
             device_form_changed = device_form != self._saved_device_form
-            new_port = self._com_var.get().strip()
+            new_port = self._com_var.get().strip() if self._com_selection_pending else old_port
             # Validate editable numbers before changing any configuration.
             sleep_minutes = max(0, int(self._sleep_var.get()))
             clock_minutes = max(0, min(255, int(self._clock_standby_var.get())))
@@ -1265,38 +1278,45 @@ class SettingsDialog(FluentViewsMixin):
                 theme_value = self._device_theme_var.get()
                 theme_id = int(DeviceTheme(int(theme_value))) if theme_value else None
             
-            self.config.com_port = new_port
-            self.config.run_on_startup = self._startup_var.get()
-            self.config.auto_update_enabled = self._auto_update_var.get()
-            self.config.auto_firmware_update_enabled = (
+            import copy
+            candidate = copy.copy(self.config)
+            candidate.device_settings = copy.deepcopy(self.config.device_settings)
+            candidate.com_port = new_port
+            candidate.run_on_startup = self._startup_var.get()
+            candidate.auto_update_enabled = self._auto_update_var.get()
+            candidate.auto_firmware_update_enabled = (
                 self._auto_firmware_update_var.get()
             )
-            self.config.favorite_apps = sorted(set(self.config.favorite_apps))
-            self.config.device_theme_id = theme_id
+            candidate.favorite_apps = list(self._settings_form_snapshot()[2])
+            candidate.device_theme_id = theme_id
             if device_form_changed:
                 # Preserve exact seconds when an unchanged minutes display was
                 # rounded up (for example a stored 301 seconds displays as 6).
                 if self._sleep_var.get() != self._saved_device_form[0][0]:
-                    self.config.device_settings.sleep_after_seconds = min(65535, sleep_minutes * 60)
-                self.config.device_settings.sleep_enabled = self._sleep_enabled_var.get()
-                self.config.device_settings.clock_standby_minutes = clock_minutes
+                    candidate.device_settings.sleep_after_seconds = min(65535, sleep_minutes * 60)
+                candidate.device_settings.sleep_enabled = self._sleep_enabled_var.get()
+                candidate.device_settings.clock_standby_minutes = clock_minutes
                 from protocol import CLOCK_STYLE_NAMES, STANDBY_LED_NAMES
                 clock_style_name = self._clock_style_var.get()
-                self.config.device_settings.clock_style = (
+                candidate.device_settings.clock_style = (
                     CLOCK_STYLE_NAMES.index(clock_style_name)
                     if clock_style_name in CLOCK_STYLE_NAMES
                     else 0
                 )
                 led_name = self._led_mode_var.get()
-                self.config.device_settings.standby_led_mode = STANDBY_LED_NAMES.index(led_name) if led_name in STANDBY_LED_NAMES else 0
-                self.config.device_settings.continuous_scroll = self._scroll_var.get()
-                self.config.device_settings.led_brightness = int(self._brightness_var.get())
+                candidate.device_settings.standby_led_mode = STANDBY_LED_NAMES.index(led_name) if led_name in STANDBY_LED_NAMES else 0
+                candidate.device_settings.continuous_scroll = self._scroll_var.get()
+                candidate.device_settings.led_brightness = int(self._brightness_var.get())
 
                 from protocol import Color
                 for key, values in self._led_color_values.items():
-                    setattr(self.config.device_settings, key, Color.from_list(values))
+                    setattr(candidate.device_settings, key, Color.from_list(values))
 
-            self.config.save()
+            candidate.save()
+            # Publish the staged values only after atomic file replacement.
+            vars(self.config).update(vars(candidate))
+            if getattr(self, "_preview_generation", None) is not None:
+                self._cancel_led_preview()
             port_changed = (old_port != new_port)
             if (port_changed or old_device_settings != self.config.device_settings.pack()
                     or old_favorites != tuple(self.config.favorite_apps)):
@@ -1314,16 +1334,14 @@ class SettingsDialog(FluentViewsMixin):
             self._saved_device_form = (tuple(var.get() for var in self._device_settings_vars),
                                        self._saved_form_snapshot[1])
             self._save_status_var.set("Settings saved")
+        except OSError as e:
+            self._save_status_var.set("Save failed · Retry")
+            messagebox.showerror("Save failed", str(e), parent=self._window)
         except ValueError as e:
             messagebox.showerror("Invalid setting", f"Enter whole numbers for the timeouts.\n\n{e}", parent=self._window)
 
     def _on_brightness_change(self, value):
-        from protocol import Command
-        if self.controller._device_connected:
-            import copy
-            preview_settings = copy.deepcopy(self.config.device_settings)
-            preview_settings.led_brightness = int(value)
-            self.controller.serial.send_command(Command.SETTINGS, preview_settings.pack())
+        self._send_led_preview()
 
 
 class TrayApp:
@@ -1785,6 +1803,9 @@ class TrayApp:
     def _on_settings_saved(self, port_changed: bool):
         log.info("Settings saved. Port changed: %s", port_changed)
         if getattr(self.controller, "theme_sync", None) is not None:
+            if port_changed:
+                # A waiting worker must not issue the new SET to the old port.
+                self.controller.theme_sync.disconnected()
             self.controller.theme_sync.set_desired(self.config.device_theme_id)
         signature = (self.config.device_settings.pack(), tuple(sorted(set(self.config.favorite_apps))))
         device_changed = signature != getattr(self, "_last_device_settings_signature", None)

@@ -1,5 +1,6 @@
 #include "Communications.h"
 #include "Display.h"
+#include "LedPreview.h"
 
 // Defined in main.cpp
 extern DeviceSettings g_Settings;
@@ -127,7 +128,13 @@ namespace Communications
             settings.accelerationPercentage = min((uint8_t)100, settings.accelerationPercentage);
             if (settings.standbyLedMode > 16) settings.standbyLedMode = 0;
             settings.reservedSettings = 0;
+            LedPreview::Cancel();
             g_Settings = settings;
+        }
+        else if (command == Command::LED_PREVIEW)
+        {
+            if (!LedPreview::Receive(payload, payloadLength, g_Now))
+                return Command::ERROR;
         }
         else if (command == Command::UI_THEME)
         {
@@ -260,6 +267,7 @@ namespace Communications
     void Initialize(void)
     {
         s_themeRequestPending = false;
+        LedPreview::Cancel();
         s_rxLength = 0;
         s_txHead = 0;
         s_txTail = 0;

@@ -5,6 +5,7 @@
 #include "VideoPlayer.h"
 #include "Communications.h"
 #include "DeviceThemeControl.h"
+#include "LedPreview.h"
 #include "Input.h"
 #include <Adafruit_NeoPixel.h>
 #include <Preferences.h>
@@ -189,6 +190,7 @@ void loop()
         else if (command == Command::SLEEP) {
             // Host sleep is independent from the user-configurable idle sleep.
             // Keep it latched until an explicit resume heartbeat (OK) arrives.
+            LedPreview::Cancel();
             g_PcAsleep = true;
             g_ClockMode = false;
             RefreshDisplaySleepState();
@@ -216,7 +218,11 @@ void loop()
     // Drain any device-initiated messages (queued by Write()) AFTER Read()'s OK response
     Communications::SendPending();
 
-    // Coalesce settings previews/reconnect handshakes into one NVS write.
+    // Volatile previews never enter g_Settings, even during a pending save.
+    if (LedPreview::Expire(g_Now) || command == Command::LED_PREVIEW || command == Command::SLEEP)
+        g_Pixels.setBrightness(LedPreview::Current(g_Settings).ledBrightness);
+
+    // Coalesce committed settings and reconnect handshakes.
     if (g_SettingsSavePending && (uint32_t)(g_Now - g_SettingsChangedAt) >= 2000U)
     {
         if (memcmp(&g_Settings, &g_PersistedSettings, sizeof(DeviceSettings)) != 0)
@@ -318,6 +324,8 @@ void loop()
 //---------------------------------------------------------
 void ResetState()
 {
+    LedPreview::Cancel();
+    g_Pixels.setBrightness(g_Settings.ledBrightness);
     // State
     g_SessionInfo = SessionInfo();
     g_Sessions[SessionIndex::INDEX_PREVIOUS] = SessionData();
@@ -1054,8 +1062,8 @@ void UpdateLighting()
             else
                 LightingVolume(
                     &g_Sessions[SessionIndex::INDEX_CURRENT],
-                    &g_Settings.volumeMinColor,
-                    &g_Settings.volumeMaxColor
+                    &LedPreview::Current(g_Settings).volumeMinColor,
+                    &LedPreview::Current(g_Settings).volumeMaxColor
                 );
             break;
     }
@@ -1520,15 +1528,15 @@ void LightingGameVolume()
     // DisplayGameLifecycle defines alternate as GAME/A and current as VOICE/B.
     RenderVolumeBar(
         &g_Sessions[SessionIndex::INDEX_ALTERNATE],
-        &g_Settings.mixChannelAColor,
-        &g_Settings.mixChannelAColor,
+        &LedPreview::Current(g_Settings).mixChannelAColor,
+        &LedPreview::Current(g_Settings).mixChannelAColor,
         LED_GAME_A,
         5
     );
     RenderVolumeBar(
         &g_Sessions[SessionIndex::INDEX_CURRENT],
-        &g_Settings.mixChannelBColor,
-        &g_Settings.mixChannelBColor,
+        &LedPreview::Current(g_Settings).mixChannelBColor,
+        &LedPreview::Current(g_Settings).mixChannelBColor,
         LED_GAME_B,
         5
     );
@@ -1596,6 +1604,6 @@ void LightingAudioVU(uint8_t levelL, uint8_t levelR)
 void LightingGameVU(uint8_t levelGame, uint8_t levelVoice)
 {
     g_Pixels.clear();
-    RenderVuColorChannel(levelGame, &g_Settings.mixChannelAColor, LED_GAME_A, 5);
-    RenderVuColorChannel(levelVoice, &g_Settings.mixChannelBColor, LED_GAME_B, 5);
+    RenderVuColorChannel(levelGame, &LedPreview::Current(g_Settings).mixChannelAColor, LED_GAME_A, 5);
+    RenderVuColorChannel(levelVoice, &LedPreview::Current(g_Settings).mixChannelBColor, LED_GAME_B, 5);
 }

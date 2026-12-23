@@ -26,7 +26,8 @@ enum class Command : int8_t
     PC_STATS,
     MEDIA_INFO,
     MEDIA_CONTROL,
-    UI_THEME = 23
+    UI_THEME = 23,
+    LED_PREVIEW = 25
 };
 
 enum SessionIndex : uint8_t

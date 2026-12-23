@@ -941,7 +941,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         percentage = audio_percentage(amount)
         label.configure(text=f"{percentage}%")
         self._last_audio_interaction = time.monotonic()
-        key = (int(mode), getattr(item, "_device_id", "") or
+        key = (getattr(item, "_device_id", "") or
                getattr(item, "_session_identifier", "") or id(item))
         pending = getattr(self, "_audio_slider_jobs", {})
         previous = pending.pop(key, None)
@@ -954,7 +954,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         def submit():
             pending.pop(key, None)
             self._audio_dispatcher.submit(
-                AudioIntent("volume", int(mode), index, item, percentage, muted)
+                AudioIntent("level", int(mode), index, item, percentage)
             )
 
         pending[key] = self._window.after(240, submit)
@@ -1062,8 +1062,8 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                     text_color=ACCENT if item.is_muted else TEXT,
                     command=lambda m=mode, idx=index, target=item:
                         self._audio_dispatcher.submit(
-                            AudioIntent("volume", int(m), idx, target,
-                                        int(target.volume), not bool(target.is_muted))),
+                            AudioIntent("mute", int(m), idx, target,
+                                        muted=not bool(target.is_muted))),
                 )
                 mute.pack(side="right", padx=(8, 0))
                 amount = ctk.CTkLabel(

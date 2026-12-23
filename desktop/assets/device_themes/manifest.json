@@ -79,7 +79,7 @@
     "src/Config.h": "07ee2d555fd5cea58abfd45d9717ebbbe42d4af4a7254013b14a017f2519f8ec",
     "src/Display.cpp": "c2744779c265f226f53237825449b8737514ae84dd3555c19a6c75d7793f21f1",
     "src/Display.h": "fc8a9a072098b3627770011a6dd8a30766b73fef1b7b3f93caed8133187dc7e0",
-    "src/Enums.h": "3f4c844727f889da88225ae543cf90fde0f062536a0902b80af905b1f8ad9fc8",
+    "src/Enums.h": "65b126fce4c6c165c0d409a01a4db81e2f104668af0dcaf04f1e7b2ca675bc6d",
     "src/Structs.h": "7602a3ad1898403574032d961406c0e35fd053c5f215538120d3c8ba1f417253",
     "src/lv_conf.h": "0c43340cee5a3927bf25b5c6baf676aaab98a122d3f983de6b8bb29882a6c808",
     "src/lv_font_dseg_90_bpp1.c": "5d3f76eae8c8771a6b28ec88781e0b5f8f468191e437ca8ad2ff1c07eadf8806",
@@ -114,23 +114,23 @@
     "src/ui/modules/DisplayStandalone.inc": "8584c8f1620e50ee476e7302751c05fc0bf4bde042d027acd53c0055c924a5c4",
     "src/ui/modules/DisplayThemeShell.inc": "ba620efbaf56fbe42f7a7adfe75af6e2dcf7ce0eb46209aecc896e7f273a30ab",
     "src/ui/modules/Input.h": "83eca7e9c36ce7fdcf36aaa1f074f7a4baef64f0456b7a7f70a569657f247771",
-    "src/ui/themes/Blocks.inc": "c66737176f33cb3e003134fc5c8929176a5cfd2a2aa7915fb871b6a4890048a9",
-    "src/ui/themes/Orbit.inc": "ca81cafd459a6731f3e12634ee3d066162a881b231421b614213a0919fc15c8c",
-    "src/ui/themes/Paper.inc": "2d4a6dbc4fe0be0bafd20984d77eef37ca150cef7fde8f6bbb6555e3ea00be24",
-    "src/ui/themes/Pixel.inc": "b65cb2a3ebb95b4a5888e9b73542bef4f73d5fd25124030cf9fa06319c05df78",
-    "src/ui/themes/Studio.inc": "be9d26d520f0f509cb8da5db35984f21819f5f6a938d5694be8339bec90897a1",
-    "src/ui/themes/Terminal.inc": "4945f6aa40098224c8238720dabaf3350436b5737219f29da09c036e425936d7",
-    "src/ui/themes/WindowsDark.inc": "f8db3459328c700f25d9e4db84775fe93190d0f7d7b82498ce87e58ad2bc13a7"
+    "src/ui/themes/Blocks.inc": "3e4dccb88b6eef61c548012ca80bc3ddce20a5b16d77f926a43f583b4344d7aa",
+    "src/ui/themes/Orbit.inc": "3be773e646eb8f11d9c31ba3cbe4ffde1f97c6672cd2adef39108e815da10c16",
+    "src/ui/themes/Paper.inc": "52f115006ee85587dd88b94e7ce9bb6e23f8f2bddeaac60299b213c15e046f4d",
+    "src/ui/themes/Pixel.inc": "4a532ab3719afb03fd91b94b070d9f3335359327115b9054190bbab788855f5e",
+    "src/ui/themes/Studio.inc": "ef164a1b71d43f415fa8ca5e96b15c42de4e8b96b9bfec56090141257089fc89",
+    "src/ui/themes/Terminal.inc": "b54a1234fd7159f5c69243fe6fd5becb743c68fcb9b3cf67411592a09da2790a",
+    "src/ui/themes/WindowsDark.inc": "310e33bcaa8fb1e0c39fbd185e283259039fdcb06c9f37985a44837071d06beb"
   },
   "native": {
     "cycles": 24,
     "theme_mode_rounds": 192,
-    "dynamic_pixel_checks": 1344,
+    "dynamic_pixel_checks": 1920,
     "marquee_pixel_checks": 23,
     "stable_free_bytes": 57896,
     "stable_largest_free_block": 57896,
     "stable_objects": 6,
     "max_host_lvgl_heap_bytes": 19424,
-    "rendered_frames": 5307
+    "rendered_frames": 6075
   }
 }

@@ -379,6 +379,12 @@ void lifecycle(const std::string &directory) {
             Display::ApplicationEditScreen(&app, MODE_APPLICATION); refresh();
             snapshot(cycle, theme, "apps");
             previous = framebuffer;
+            Display::SetMeterLevels(96, 0);
+            Display::ApplicationEditScreen(&app, MODE_APPLICATION); refresh();
+            require(framebuffer != previous, "Application VU did not update at constant volume");
+            Display::SetMeterLevels(36, 0);
+            ++dynamic_checks;
+            previous = framebuffer;
             SessionData empty;
             g_SessionInfo.sessions[2] = 0;
             g_MediaInfoValid = false;
@@ -397,6 +403,20 @@ void lifecycle(const std::string &directory) {
             Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
             if (theme == 0) check_classic_game_labels();
             snapshot(cycle, theme, "game");
+            const auto still = framebuffer;
+            Display::SetMeterLevels(36, 94);
+            Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
+            const auto game_a = framebuffer;
+            require(game_a != still, "Game A meter did not repaint");
+            Display::SetMeterLevels(97, 0);
+            Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
+            require(framebuffer != still, "Game B meter did not repaint");
+            for (size_t i = 0; i < still.size(); ++i)
+                require(still[i] == game_a[i] || still[i] == framebuffer[i],
+                        "VU A and B unexpectedly change the same pixels");
+            dynamic_checks += 2;
+            Display::SetMeterLevels(36, 0);
+            Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
             previous = framebuffer;
             voice.data.volume = alternate.data.volume = 100;
             Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();

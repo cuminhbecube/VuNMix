@@ -19,7 +19,8 @@ void gauge(lv_obj_t* s){box(s,10,67,300,108,FACE,2);text(s,18,74,98,m.current.mu
     box(s,cx-6,cy-6,12,12,BLACK,6);box(s,cx-2,cy-2,4,4,FACE,2);
     text(s,230,110,74,volume(m.current),f36,BLACK,LV_TEXT_ALIGN_RIGHT);text(s,272,151,29,"%",f12,BLACK,LV_TEXT_ALIGN_RIGHT);}
 void audio(lv_obj_t* s){shell(s,m.pcConnected);gauge(s);text(s,12,m.mode==3?177:183,223,name(m.current),vn14,INK);
-    if(m.mode==3){text(s,12,200,296,mediaStatus(),f12,AMBER);text(s,12,218,296,mediaTitle(),vn14,INK);}
+    if(m.mode==3){segments(s,242,183,8,6,6,2,m.meterCurrent);
+        text(s,12,200,296,mediaStatus(),f12,AMBER);text(s,12,218,296,mediaTitle(),vn14,INK);}
     else{text(s,239,187,69,m.current.isDefault?"DEFAULT":"DEVICE",f12,AMBER,LV_TEXT_ALIGN_RIGHT);
         text(s,12,216,65,"SIGNAL",f12,DIM);segments(s,83,218,18,7,7,2,m.meterCurrent);
         text(s,252,216,56,fmt("%u%%",m.meterCurrent),f12,INK,LV_TEXT_ALIGN_RIGHT);}}
@@ -36,7 +37,9 @@ void game(lv_obj_t* s){shell(s,m.pcConnected);box(s,159,70,1,163,RULE);
         text(s,x,120,113,volume(a),f48,i?INK:AMBER);text(s,x+88,178,27,"%",f12,DIM);
         for(int j=0;j<12;j++)box(s,x+124,192-j*7,12,5,j<(clamp(a.volume)*12+50)/100?(i?INK:AMBER):RULE);
         text(s,x,183,87,a.muted?"MUTED":"VOLUME",f12,a.muted?AMBER:DIM);box(s,x,210,136,i?1:2,i?RULE:AMBER);
-        text(s,x,221,136,i?"CHANNEL B":"ADJUSTING A",f12,i?DIM:AMBER);}}
+        text(s,x,221,136,i?"CHANNEL B":"ADJUSTING A",f12,i?DIM:AMBER);}
+    segments(s,12,205,16,6,4,2,m.meterAlternate);segments(s,176,205,16,6,4,2,m.meterCurrent,INK);
+}
 void health(lv_obj_t* s){shell(s,m.pcConnected);const char* names[]={"CPU","GPU","RAM"};unsigned vals[]={m.cpu,m.gpu,m.ram};
     for(int i=0;i<3;i++){int y=69+i*45;text(s,12,y,46,names[i],f16,INK);text(s,65,y+2,144,i==2?ramInfo():temp(i?m.gpuTemp:m.cpuTemp),f12,DIM);
         text(s,225,y-3,83,stats(vals[i]),f24,AMBER,LV_TEXT_ALIGN_RIGHT);segments(s,12,y+25,20,12,6,3,m.statsValid?vals[i]:0);}

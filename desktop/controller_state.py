@@ -8,6 +8,7 @@ from typing import Optional
 
 from app_icon import app_icon_rgb565
 from protocol import (
+    protocol_sessions,
     Command,
     DisplayMode,
     MediaControlData,
@@ -102,7 +103,7 @@ class HardwareStateMixin:
                 return
 
             if mode_changed:
-                items = self.audio.get_sessions_for_mode(info.mode)
+                items = protocol_sessions(self.audio, info.mode)
                 info.current = self._preferred_index(info.mode, items, info.current)
                 self.serial.send_session_info(info)
 
@@ -154,7 +155,7 @@ class HardwareStateMixin:
             )
             return None
 
-        items = self.audio.get_sessions_for_mode(mode)
+        items = protocol_sessions(self.audio, mode)
         expected_snapshot = SessionData(
             name=expected_name,
             data=VolumeData(id=expected_id),
@@ -279,7 +280,7 @@ class HardwareStateMixin:
                     and self.serial.send_mode_states(self._mode_states)
                 )
 
-            items = self.audio.get_sessions_for_mode(mode)
+            items = protocol_sessions(self.audio, mode)
             current_idx = self._preferred_index(mode, items)
 
             with self._state_lock:
@@ -320,7 +321,7 @@ class HardwareStateMixin:
                     and self.serial.send_mode_states(self._mode_states)
                 )
 
-            items = self.audio.get_sessions_for_mode(mode)
+            items = protocol_sessions(self.audio, mode)
             n_output = self.audio.get_session_count(DisplayMode.MODE_OUTPUT)
             n_input = self.audio.get_session_count(DisplayMode.MODE_INPUT)
             n_app = self.audio.get_session_count(DisplayMode.MODE_APPLICATION)
@@ -361,7 +362,7 @@ class HardwareStateMixin:
         if mode == DisplayMode.MODE_HEALTH:
             return True
 
-        items = self.audio.get_sessions_for_mode(mode)
+        items = protocol_sessions(self.audio, mode)
         if not items:
             empty = SessionData(name="No sessions")
             with self._state_lock:

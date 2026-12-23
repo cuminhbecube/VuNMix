@@ -63,6 +63,7 @@ class AudioItem:
     _process_path: str = ""
     _device_id: str = ""
     _session_identifier: str = ""
+    _ambiguous: bool = False
 
     def to_session_data(self) -> SessionData:
         """Convert to firmware SessionData struct."""
@@ -171,7 +172,7 @@ class AudioService:
             return []
 
     def get_session_count(self, mode: int) -> int:
-        return len(self.get_sessions_for_mode(mode))
+        return sum(1 for item in self.get_sessions_for_mode(mode) if item.id > 0)
 
     @staticmethod
     def _endpoint_volume(device_id):
@@ -185,6 +186,8 @@ class AudioService:
         items = self.get_sessions_for_mode(mode)
         if expected_item is None:
             return items[index] if 0 <= index < len(items) else None
+        if getattr(expected_item, "_ambiguous", False):
+            return None
         device_id = getattr(expected_item, "_device_id", "")
         session_id = getattr(expected_item, "_session_identifier", "")
         for item in items:
@@ -193,6 +196,27 @@ class AudioService:
             if not device_id and session_id and item._session_identifier == session_id:
                 return item
         return None
+
+    def set_mute(self, mode, index, muted, *, expected_item):
+        """Only the mute flag belongs to a mute click. Never replay cached volume."""
+        with self._com_scope():
+            item = self._selected_item(mode, index, expected_item)
+            if item is None:
+                return False
+            try:
+                if item._device_id:
+                    control = self._endpoint_volume(item._device_id)
+                else:
+                    session = self._unique_session(item)
+                    if session is None:
+                        return False
+                    control = session.SimpleAudioVolume
+                control.SetMute(bool(muted), None)
+                item.is_muted = bool(muted)
+                return True
+            except Exception as exc:
+                log.warning("Cannot change mute: %s", exc)
+                return False
 
     def set_volume(
         self, mode: int, index: int, volume: int, is_muted: bool, *,
@@ -226,22 +250,17 @@ class AudioService:
                     log.error(f"Failed to set endpoint volume: {e}")
             elif item._process_id:
                 try:
-                    sessions = AudioUtilities.GetAllSessions()
-                    for session in sessions:
-                        try:
-                            if self._session_matches(session, item):
-                                vol_interface = session.SimpleAudioVolume
-                                if vol_interface:
-                                    vol_interface.SetMasterVolume(vol_float, None)
-                                    if not preserve_mute:
-                                        vol_interface.SetMute(is_muted, None)
-                                    item.volume = volume
-                                    if not preserve_mute:
-                                        item.is_muted = is_muted
-                                    return True
-                                break
-                        except Exception:
-                            pass
+                    session = self._unique_session(item)
+                    if session is None:
+                        return False
+                    vol_interface = session.SimpleAudioVolume
+                    vol_interface.SetMasterVolume(vol_float, None)
+                    if not preserve_mute:
+                        vol_interface.SetMute(is_muted, None)
+                    item.volume = volume
+                    if not preserve_mute:
+                        item.is_muted = is_muted
+                    return True
                 except Exception as e:
                     log.error(f"Failed to set session volume: {e}")
 
@@ -406,6 +425,13 @@ class AudioService:
                 except Exception as e:
                     log.debug(f"Skipping session: {e}")
                     
+            from collections import Counter
+            ids = Counter(row._session_identifier for row in temp_sessions)
+            identities = Counter((row._process_id, row.name) for row in temp_sessions)
+            for row in temp_sessions:
+                row._ambiguous = (ids[row._session_identifier] > 1 or (
+                    row._session_identifier.startswith("fallback:") and
+                    identities[row._process_id, row.name] > 1))
             temp_sessions.sort(key=self._app_sort_key)
             self._assign_protocol_ids(temp_sessions, lambda item: item._session_identifier)
             with self._lock:
@@ -428,26 +454,12 @@ class AudioService:
                     volume = int(endpoint_vol.GetMasterVolumeLevelScalar() * 100)
                     muted = bool(endpoint_vol.GetMute())
                 elif item._process_id:
-                    sessions = AudioUtilities.GetAllSessions()
-                    result = None
-                    for session in sessions:
-                        try:
-                            if not self._session_matches(session, item):
-                                continue
-                            vol_interface = session.SimpleAudioVolume
-                            if vol_interface is None:
-                                continue
-                            result = (
-                                int(vol_interface.GetMasterVolume() * 100),
-                                bool(vol_interface.GetMute()),
-                            )
-                            break
-                        except Exception as exc:
-                            # Session closed between enumeration and COM access.
-                            log.debug("Windows audio session became unavailable: %s", exc)
-                    if result is None:
+                    session = self._unique_session(item)
+                    if session is None:
                         return None
-                    volume, muted = result
+                    vol_interface = session.SimpleAudioVolume
+                    volume = int(vol_interface.GetMasterVolume() * 100)
+                    muted = bool(vol_interface.GetMute())
                 else:
                     return None
             except Exception as exc:
@@ -478,10 +490,8 @@ class AudioService:
                 interface = device.Activate(IAudioMeterInformation._iid_, CLSCTX_ALL, None)
                 return interface.QueryInterface(IAudioMeterInformation)
 
-            for session in AudioUtilities.GetAllSessions():
-                if self._session_matches(session, item):
-                    return session._ctl.QueryInterface(IAudioMeterInformation)
-            return None
+            session = self._unique_session(item)
+            return session._ctl.QueryInterface(IAudioMeterInformation) if session is not None else None
 
     def read_peak_meter(self, meter) -> float:
         with self._com_lock:
@@ -540,9 +550,19 @@ class AudioService:
         return ""
 
     @classmethod
+    def _unique_session(cls, item):
+        if item._ambiguous:
+            return None
+        matches = [session for session in AudioUtilities.GetAllSessions()
+                   if cls._session_matches(session, item)]
+        if len(matches) != 1:
+            return None
+        return matches[0]
+
+    @classmethod
     def _session_matches(cls, session, item: AudioItem) -> bool:
         identifier = cls._get_session_identifier(session)
-        if item._session_identifier and not item._session_identifier.startswith("fallback:") and identifier:
+        if item._session_identifier and not item._session_identifier.startswith("fallback:"):
             return identifier == item._session_identifier
         if session.ProcessId != item._process_id:
             return False
@@ -558,22 +578,28 @@ class AudioService:
     def _assign_protocol_ids(self, items: List[AudioItem], key_getter):
         """Map stable Windows identifiers into persistent, unique non-zero 7-bit IDs."""
         with self._lock:
-            current_keys = {str(key_getter(item) or item.name) for item in items}
-            if len(self._stable_id_map) > 120:
-                self._stable_id_map = {k: v for k, v in self._stable_id_map.items() if k in current_keys}
-
+            # Keep all rows on the PC. Zero means PC-only and is never sent.
+            # Never evict a live endpoint just because the app list refreshed.
+            keys = [str(key_getter(item) or item.name) for item in items]
+            active = {x._device_id or x._session_identifier
+                      for group in (self._output_devices, self._input_devices, self._app_sessions)
+                      for x in group if x.id}
+            if len(set(keys).union(self._stable_id_map)) > 127:
+                keep = active.union(keys)
+                self._stable_id_map = {k: v for k, v in self._stable_id_map.items() if k in keep}
             used_ids = set(self._stable_id_map.values())
-            for item in items:
-                key = str(key_getter(item) or item.name)
-                if key in self._stable_id_map:
-                    item.id = self._stable_id_map[key]
-                else:
+            published = set()
+            for item, key in zip(items, keys):
+                item.id = 0
+                if item._ambiguous or key in published:
+                    continue
+                if key not in self._stable_id_map:
+                    if len(used_ids) >= 127:
+                        continue
                     candidate = (zlib.crc32(key.encode("utf-8", errors="replace")) % 127) + 1
-                    start = candidate
                     while candidate in used_ids:
-                        candidate = 1 if candidate == 127 else candidate + 1
-                        if candidate == start:
-                            break
+                        candidate = candidate % 127 + 1
                     self._stable_id_map[key] = candidate
                     used_ids.add(candidate)
-                    item.id = candidate
+                published.add(key)
+                item.id = self._stable_id_map[key]

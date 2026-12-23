@@ -13,6 +13,7 @@ from resource_monitor import ProcessResourceTracker
 import comtypes
 
 from protocol import (
+    protocol_sessions,
     Command,
     DisplayMode,
     MeterData,
@@ -57,7 +58,7 @@ class SyncWorkersMixin:
         if expected_id <= 0 or not expected_name:
             return False
 
-        items = self.audio.get_sessions_for_mode(mode)
+        items = protocol_sessions(self.audio, mode)
         expected = SessionData(
             name=expected_name,
             data=VolumeData(id=expected_id),
@@ -242,7 +243,7 @@ class SyncWorkersMixin:
                             ):
                                 signature.extend(
                                     (item.id, item.name, item.is_default)
-                                    for item in self.audio.get_sessions_for_mode(mode)
+                                    for item in protocol_sessions(self.audio, mode)
                                 )
                             return signature
 
@@ -340,7 +341,7 @@ class SyncWorkersMixin:
 
                 mode = self._session_info.mode
                 current_idx = self._session_info.current
-                items = self.audio.get_sessions_for_mode(mode)
+                items = protocol_sessions(self.audio, mode)
                 alternate_idx = None
                 if mode == DisplayMode.MODE_GAME:
                     alternate_idx = self._find_audio_item_index(

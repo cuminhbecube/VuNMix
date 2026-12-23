@@ -25,7 +25,8 @@ void audio(lv_obj_t* s){bool muted=m.current.muted;base(s,m.mode==3?"APP":m.mode
     label(s,76,54,220,name(m.current),vn14);label(s,76,76,220,currentRole(),f12,SOFT);
     if(muted){digits(s,88,105,"MUTE",6);label(s,76,157,220,m.current.available?fmt("%u%% STORED",m.current.volume):"-- STORED",mono,SOFT,LV_TEXT_ALIGN_CENTER);}
     else{digits(s,88,103,volume(m.current),8);label(s,240,143,32,"%");label(s,248,114,48,"VOL",mono,SOFT);}
-    if(m.mode==3){segments(s,76,168,220,9,m.current.volume);label(s,76,186,220,mediaStatus(),f12,SOFT);label(s,76,207,220,mediaTitle(),vn14);}
+    if(m.mode==3){segments(s,237,189,59,6,m.meterCurrent,8);
+        segments(s,76,168,220,9,m.current.volume);label(s,76,186,220,mediaStatus(),f12,SOFT);label(s,76,207,220,mediaTitle(),vn14);}
     else{segments(s,76,181,220,11,m.current.volume);label(s,76,208,66,fmt("SIG %u%%",m.meterCurrent),f12,SOFT);segments(s,146,210,150,8,m.meterCurrent,16);}}
 void select(lv_obj_t* s){base(s,m.mode==4?(m.selectChannel=='B'?"SELECT B":"SELECT A"):"BROWSE",m.pcConnected);
     for(int i=0;i<3;i++){const auto& a=slot(i);int y=54+45*i;bool focused=i==1;if(focused)box(s,72,y,228,42,INK);
@@ -36,7 +37,9 @@ void game(lv_obj_t* s){base(s,"GAME MIX",m.pcConnected);label(s,76,55,144,"GAME 
     label(s,76,79,220,name(m.alternate),vn14);segments(s,76,104,220,12,m.alternate.volume);
     label(s,76,124,220,m.alternate.muted?"MUTED / ADJUSTING A":"ADJUSTING CHANNEL A",f12,SOFT);box(s,76,147,220,2,RULE);
     label(s,76,159,144,m.current.muted?"B MUTED":"VOICE B");label(s,232,159,64,volume(m.current,true));
-    label(s,76,182,220,name(m.current),vn14);segments(s,76,207,220,12,m.current.volume);}
+    label(s,76,182,220,name(m.current),vn14);segments(s,76,207,220,12,m.current.volume);
+    segments(s,76,118,220,4,m.meterAlternate);segments(s,76,221,220,4,m.meterCurrent);
+}
 void health(lv_obj_t* s){base(s,"PC DATA",m.pcConnected);const char* names[]={"CPU","GPU","RAM"};unsigned vals[]={m.cpu,m.gpu,m.ram};
     for(int i=0;i<3;i++){int y=53+i*42;label(s,76,y,48,names[i]);label(s,232,y,64,stats(vals[i]));
         label(s,134,y+2,96,i==2?ramInfo():temp(i?m.gpuTemp:m.cpuTemp),f12,SOFT,LV_TEXT_ALIGN_CENTER);segments(s,76,y+25,220,7,m.statsValid?vals[i]:0);}

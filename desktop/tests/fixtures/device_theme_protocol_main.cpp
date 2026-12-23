@@ -30,6 +30,20 @@ static bool selectTheme(uint8_t theme) { ++selections; selectedTheme = theme; re
 static bool persistTheme(uint8_t) { ++writes; return !failPersist; }
 
 static void controlChecks() {
+    const auto initial = g_Settings;
+    const uint8_t rgb[13] = {12, 34, 56, 1, 2, 3, 4, 5, 6, 7, 8, 9, 180};
+    assert(Communications::ProcessFrame(Command::LED_PREVIEW, rgb, 12) == Command::ERROR);
+    assert(Communications::ProcessFrame(Command::LED_PREVIEW, rgb, 13) == Command::LED_PREVIEW);
+    assert(LedPreview::Current(g_Settings).ledBrightness == 180);
+    assert(!LedPreview::Expire(g_Now + 2000));
+    assert(memcmp(&initial, &g_Settings, sizeof(initial)) == 0);
+    assert(LedPreview::Expire(g_Now + 10000));
+    assert(&LedPreview::Current(g_Settings) == &g_Settings);
+    assert(LedPreview::Receive(rgb, 13, 0xfffffff0U));
+    assert(LedPreview::Expire(9984));
+    assert(LedPreview::Receive(rgb, 13, g_Now));
+    assert(Communications::ProcessFrame(Command::LED_PREVIEW, nullptr, 0) == Command::LED_PREVIEW);
+    assert(!LedPreview::Get().active);
     for (unsigned clock = 0; clock < 16; ++clock) {
         g_Settings.clockStyle = clock & 7;
         g_Settings.clockStyleHigh = (clock >> 3) & 1;

@@ -21,7 +21,8 @@ void audio(lv_obj_t* s) {
     arc(s,35,51,130,m.current.volume,TRACK,m.current.muted?DIM:CYAN,8);
     text(s,49,82,102,volume(m.current),f48,m.current.muted?DIM:INK,LV_TEXT_ALIGN_CENTER);
     text(s,59,137,82,m.current.muted?"% STORED":"% VOLUME",f12,DIM,LV_TEXT_ALIGN_CENTER);
-    if(m.mode==3){text(s,183,58,91,m.current.muted?"MUTED":m.mediaValid?(m.mediaPlaying?"PLAYING":"PAUSED"):"NO MEDIA",f12,m.current.muted?WARN:MINT);
+    if(m.mode==3){bar(s,184,168,87,5,m.meterCurrent,TRACK,MINT,2);
+        text(s,183,58,91,m.current.muted?"MUTED":m.mediaValid?(m.mediaPlaying?"PLAYING":"PAUSED"):"NO MEDIA",f12,m.current.muted?WARN:MINT);
         text(s,201,94,48,LV_SYMBOL_AUDIO,f36,MINT,LV_TEXT_ALIGN_CENTER);
         text(s,185,145,85,"GLOBAL",f12,DIM,LV_TEXT_ALIGN_CENTER);
         text(s,14,190,257,name(m.current),vn14,INK);text(s,14,217,257,mediaTitle(),vn14,DIM);
@@ -48,6 +49,8 @@ void game(lv_obj_t* s) {
         text(s,cx-45,144,90,a.muted?"MUTED":"%",f12,a.muted?WARN:DIM,LV_TEXT_ALIGN_CENTER);
         text(s,10+i*132,197,128,i?"B / READY":"A / ADJUSTING",f12,i?MINT:CYAN,LV_TEXT_ALIGN_CENTER);}
     text(s,14,222,254,"Double tap: A/B 50%",f12,DIM);
+
+    bar(s,20,187,108,4,m.meterAlternate,TRACK,CYAN);bar(s,152,187,108,4,m.meterCurrent,TRACK,MINT);
 }
 void health(lv_obj_t* s) {
     heading(s,"PC HEALTH");const char* names[]={"CPU","GPU","RAM"};unsigned vals[]={m.cpu,m.gpu,m.ram};

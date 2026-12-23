@@ -14,7 +14,8 @@ void audio(lv_obj_t* s){bool muted=m.current.muted;header(s,modeName(),m.pcConne
     txt(s,8,74,48,"SRC",mono,SOFT);txt(s,72,74,240,name(m.current),vn14);txt(s,8,98,304,currentRole(),f12,SOFT);
     txt(s,8,124,48,"VOL");box(s,72,116,80,32,muted?SOFT:GREEN);txt(s,72,124,80,volume(m.current,true),mono,BG,LV_TEXT_ALIGN_CENTER);
     txt(s,184,124,128,muted?"MUTED":"MUTE 0",mono,muted?GREEN:SOFT,LV_TEXT_ALIGN_RIGHT);meter(s,8,156,304,12,m.current.volume,19,muted?SOFT:GREEN);
-    if(m.mode==3){txt(s,8,185,304,mediaStatus(),f12,SOFT);txt(s,8,209,304,mediaTitle(),vn14);}
+    if(m.mode==3){meter(s,210,190,101,6,m.meterCurrent,10);
+        txt(s,8,185,304,mediaStatus(),f12,SOFT);txt(s,8,209,304,mediaTitle(),vn14);}
     else{txt(s,8,184,48,"SIG",mono,SOFT);txt(s,72,184,64,fmt("%u%%",m.meterCurrent));meter(s,144,187,168,9,m.meterCurrent,16);
         rule(s,214);txt(s,8,222,304,muted?"Stored volume retained while muted":"Volume and signal are independent",f12,SOFT);}}
 void select(lv_obj_t* s){header(s,m.mode==4?(m.selectChannel=='B'?"SELECT B":"SELECT A"):m.mode==3?"BROWSE APP":m.mode==2?"BROWSE IN":"BROWSE OUT",m.pcConnected);
@@ -27,7 +28,9 @@ void game(lv_obj_t* s){header(s,"GAME MIX",m.pcConnected);txt(s,8,77,48,"A >");t
     meter(s,8,108,232,12,m.alternate.volume,15);txt(s,248,105,64,volume(m.alternate,true));
     txt(s,8,132,304,m.alternate.muted?"CHANNEL A / MUTED / ADJUSTING":"CHANNEL A / ADJUSTING",f12,SOFT);rule(s,153);
     txt(s,8,166,48,"B",mono,SOFT);txt(s,72,166,240,name(m.current),vn14,SOFT);meter(s,8,197,232,12,m.current.volume,15,SOFT);
-    txt(s,248,194,64,volume(m.current,true),mono,SOFT);txt(s,8,221,304,m.current.muted?"CHANNEL B / MUTED":"CHANNEL B / READY",f12,SOFT);}
+    txt(s,248,194,64,volume(m.current,true),mono,SOFT);txt(s,8,221,304,m.current.muted?"CHANNEL B / MUTED":"CHANNEL B / READY",f12,SOFT);
+    meter(s,8,124,232,4,m.meterAlternate,15);meter(s,8,213,232,4,m.meterCurrent,15,SOFT);
+}
 void health(lv_obj_t* s){header(s,"PC STATUS",m.pcConnected);const char* labels[]={"CPU","GPU","RAM"};unsigned vals[]={m.cpu,m.gpu,m.ram};
     for(int i=0;i<3;i++){int y=78+i*34;txt(s,8,y,48,labels[i],mono,SOFT);txt(s,80,y,64,stats(vals[i]));
         if(i<2){meter(s,152,y+4,72,8,m.statsValid?vals[i]:0,6);txt(s,248,y,64,temp(i?m.gpuTemp:m.cpuTemp),f12,SOFT,LV_TEXT_ALIGN_RIGHT);}

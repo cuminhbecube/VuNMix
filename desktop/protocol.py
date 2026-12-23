@@ -40,6 +40,7 @@ class Command(IntEnum):
     MEDIA_INFO         = 21
     MEDIA_CONTROL      = 22
     UI_THEME           = 23
+    LED_PREVIEW        = 25
 
 
 class SessionIndex(IntEnum):
@@ -731,3 +732,8 @@ def _truncate_utf8(value: str, max_bytes: int) -> bytes:
         except UnicodeDecodeError:
             encoded = encoded[:-1]
     return b''
+
+
+def protocol_sessions(audio, mode):
+    """Only advertise rows with an allocated nonzero protocol-v1 ID."""
+    return [item for item in audio.get_sessions_for_mode(mode) if getattr(item, "id", 1) > 0]
