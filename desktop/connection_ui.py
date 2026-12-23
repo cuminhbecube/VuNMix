@@ -59,6 +59,9 @@ class ConnectionSettingsDialog(SettingsDialog):
         )
 
         active_port = getattr(serial_service, "port", "")
+        if (connected and getattr(self, "_com_selection_pending", False)
+                and active_port == self.config.com_port == self._com_var.get()):
+            self._com_selection_pending = False
         if (active_port and hasattr(self, "_com_var")
                 and not getattr(self, "_com_selection_pending", False)):
             self._com_var.set(active_port)

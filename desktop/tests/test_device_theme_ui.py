@@ -110,6 +110,23 @@ class DeviceThemeUiTests(unittest.TestCase):
                     if int(size.split('x')[1]) >= 534:
                         show_and_check(f'{size}_menu{int(expanded)}_lighting')
                     dialog._show_device_page('Appearance')
+            for factor in (1.25, 1.5):
+                ctk.set_widget_scaling(factor)
+                ctk.set_window_scaling(factor)
+                dialog._window.geometry("780x560+0+0")
+                dialog._show_theme_gallery()
+                show_and_check(f"gallery_{factor}")
+                self.assertEqual(dialog._device_page_size, 4)
+                dialog._device_theme_buttons[0].invoke()
+                show_and_check(f"details_{factor}")
+                self.assertTrue(dialog._save_button.winfo_ismapped())
+                dialog._follow_theme_button.invoke()
+                self.assertEqual(dialog._device_theme_var.get(), "")
+                dialog._choose_device_theme(15)
+            ctk.set_widget_scaling(scale)
+            ctk.set_window_scaling(scale)
+            show_and_check("restored_scale")
+            self.assertEqual(len(sent), 1)
             with (mock.patch.object(config, 'save') as save_config,
                   mock.patch('gui.set_run_on_startup') as startup,
                   mock.patch('gui.threading.Thread') as state_thread):

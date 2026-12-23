@@ -100,6 +100,7 @@ class ThemeTransportTests(unittest.TestCase):
     def test_theme_ack_bypasses_audio_backlog_but_generic_ok_stays_a_heartbeat(self):
         service = self.make_service()
         reply = ThemeResponse(4, ThemeStatus.APPLIED, 3, 255).pack()
+        extended = ThemeResponse(5, ThemeStatus.APPLIED, 15, 65535, 2).pack()
         received = []
         service.on_message = lambda cmd, payload: received.append((cmd, payload))
         service._callback_queue.put((8, Command.SESSION_INFO, b'\x01\x00\x00\x00\x00'))
@@ -110,11 +111,12 @@ class ThemeTransportTests(unittest.TestCase):
                     service._running = False
                     return b''
                 self.done = True
-                return encode_frame(Command.OK) + encode_frame(Command.UI_THEME, reply)
+                return (encode_frame(Command.OK) + encode_frame(Command.UI_THEME, reply)
+                        + encode_frame(Command.UI_THEME_EXT, extended))
         service._serial = Reader()
         service._running = True
         service._read_loop(threading.Event())
-        self.assertEqual(received, [(Command.UI_THEME, reply)])
+        self.assertEqual(received, [(Command.UI_THEME, reply), (Command.UI_THEME_EXT, extended)])
         self.assertEqual(service._callback_queue.qsize(), 1)
         self.assertGreater(service.last_ok_response, 0)
 

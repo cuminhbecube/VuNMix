@@ -153,6 +153,17 @@ class PreferredSessionTests(unittest.TestCase):
             controller._on_version(f"{version};P=1")
             self.assertEqual(controller.serial.extended_clock_styles_supported, supported)
 
+    def test_extended_theme_and_volatile_led_capabilities(self):
+        controller = AppController.__new__(AppController)
+        controller.serial = types.SimpleNamespace()
+        controller._connection_lock = threading.RLock()
+        controller._device_connected = True
+        for version, enabled in (("v0.5.1", True), ("v0.5.0", False), ("0.6.0", True),
+                                 ("dev", False), ("v0.4.21", False), ("v0.4.20", False)):
+            controller._on_version(f"{version};P=1")
+            self.assertEqual(controller.serial.extended_themes_supported, enabled)
+            self.assertEqual(controller.serial.led_preview_supported, enabled)
+
     def test_peak_meter_db_mapping(self):
         self.assertEqual(AppController._peak_to_level(0.0), 0)
         self.assertEqual(AppController._peak_to_level(1.0), 100)

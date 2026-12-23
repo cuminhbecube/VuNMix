@@ -947,7 +947,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
             command=lambda: self._fluent_navigate("Device"),
         ).pack(fill="x", pady=(14, 0))
 
-    def _fluent_audio_drag(self, key, mode, index, item, muted, amount, label):
+    def _fluent_audio_drag(self, mode, index, item, amount, label):
         percentage = audio_percentage(amount)
         label.configure(text=f"{percentage}%")
         self._last_audio_interaction = time.monotonic()
@@ -1042,7 +1042,12 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                                  height=18, width=48, anchor="w",
                                  font=ctk.CTkFont(size=12)
                                  ).pack(side="left", padx=(0, 6))
+                ambiguous = getattr(item, "_ambiguous", False) is True
                 name = str(item.name)
+                if ambiguous:
+                    name = "Duplicate session · " + name
+                elif getattr(item, "id", None) == 0:
+                    name = "PC only · " + name
                 limit = 34 if compact else 72
                 if len(name) > limit:
                     name = name[:limit - 1] + "…"
@@ -1068,7 +1073,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                         ).pack(side="left", padx=(0, 12))
                 mute = ctk.CTkButton(
                     controls, text="Unmute" if item.is_muted else "Mute",
-                    width=68, height=32,
+                    width=68, height=32, state="disabled" if ambiguous else "normal",
                     text_color=style.ACCENT if item.is_muted else style.TEXT,
                     command=lambda m=mode, idx=index, target=item:
                         self._audio_dispatcher.submit(
@@ -1083,9 +1088,9 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                 amount.pack(side="right", padx=(8, 0))
                 slider = ctk.CTkSlider(
                     controls, from_=0, to=100, width=100, height=20,
-                    command=lambda value, m=mode, idx=index, target=item,
-                                   muted=item.is_muted, lbl=amount:
-                        self._fluent_audio_drag(None, m, idx, target, muted, value, lbl),
+                    state="disabled" if ambiguous else "normal",
+                    command=lambda value, m=mode, idx=index, target=item, lbl=amount:
+                        self._fluent_audio_drag(m, idx, target, value, lbl),
                 )
                 slider.pack(side="left", fill="x", expand=True)
                 slider.set(audio_percentage(item.volume))

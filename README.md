@@ -83,13 +83,16 @@ Firmware nằm trong thư mục `src/` và được build bằng PlatformIO.
   dùng bitmap chữ DSEG/Montserrat thực tế. Ảnh được giữ tỉ lệ 4:3; gallery
   phân trang, có viền đánh dấu lựa chọn và preview chạy theo giờ PC.
   Cần firmware >= v0.4.21 cho các kiểu số 8–15.
-- Device → Appearance chọn một trong tám giao diện. Bấm chọn để xem trước,
+- Device → Appearance có 16 giao diện, gồm 8 mẫu mới Focus, Fader, Cassette,
+  Dot Grid, Duo, Scope, Dial và Queue. Bấm chọn để xem trước 7 màn hình,
   rồi **Save settings** để lưu và gửi xuống thiết bị. Trạng thái phân biệt
   đã lưu trên PC, đã xác nhận trên thiết bị và đang chờ kết nối.
 - Khi đang hiện clock hoặc ngủ, thiết bị lưu lựa chọn giao diện mới và dùng
   khi trở về màn điều khiển; toàn bộ hình vẽ, chữ, màu và hành vi clock giữ nguyên.
-  Tính năng chọn giao diện cần app và firmware v0.5.0; firmware cũ vẫn dùng
-  các chức năng âm thanh/clock bình thường.
+  Cập nhật app và firmware lên v0.5.1 để dùng đủ 16 mẫu. Firmware v0.5.0
+  hỗ trợ 8 mẫu đầu. Chọn **Follow device** nếu muốn giữ mẫu trên thiết bị.
+- Settings → Desktop colors có Graphite, Light và High contrast. Đổi bảng màu
+  trên Windows độc lập với giao diện và đồng hồ trên thiết bị.
 - Updates hiển thị phiên bản tương thích và giữ các thao tác tải/cập nhật
   Desktop hoặc firmware với cơ chế kiểm SHA-256.
 - Nút **Save settings** luôn ở chân cửa sổ. Sau khi lưu, cửa sổ vẫn mở và
@@ -99,7 +102,7 @@ Firmware nằm trong thư mục `src/` và được build bằng PlatformIO.
 
 Chi tiết: [Stability & Control Center](docs/stability-control-center.md).
 
-Chi tiết giao diện thiết bị: [Device themes v0.5.0](docs/device-themes.md).
+Chi tiết giao diện thiết bị: [Device themes v0.5.1](docs/device-themes.md).
 Các bài thử cần board thật: [Hardware QA Matrix](docs/hardware-qa-matrix.md).
 Các bản sửa USB, cập nhật, cảm ứng và audio automation:
 [Ghi chú v0.4.32](docs/release-v0.4.32.md).

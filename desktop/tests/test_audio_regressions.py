@@ -29,6 +29,26 @@ class AudioRegressions(unittest.TestCase):
             endpoint.SetMasterVolumeLevelScalar.assert_called_once_with(0.72, None)
             self.assertEqual((item.volume, item.is_muted), (72, True))
 
+    def test_app_mute_and_level_can_arrive_in_either_order(self):
+        audio = AudioService()
+        item = AudioItem(1, "Player", 40, False, _process_id=81, _session_identifier="player-1")
+        audio._app_sessions = [item]
+        native = Mock(InstanceIdentifier="player-1")
+        mode = Mode.MODE_APPLICATION
+        with patch.object(AudioUtilities, "GetAllSessions", return_value=[native]):
+            for muted_first in (True, False):
+                queue = AudioActionDispatcher(audio)
+                self.addCleanup(queue.close)
+                native.reset_mock()
+                mute = AudioIntent("mute", mode, 0, item, muted=True)
+                level = AudioIntent("level", mode, 0, item, volume=72)
+                for intent in ((mute, level) if muted_first else (level, mute)):
+                    queue.submit(intent)
+                queue._queue.join()
+                native.SimpleAudioVolume.SetMasterVolume.assert_called_once_with(0.72, None)
+                native.SimpleAudioVolume.SetMute.assert_called_once_with(True, None)
+                self.assertEqual((item.volume, item.is_muted), (72, True))
+
     def test_no_fallback_writes_on_ambiguous_pid(self):
         audio = AudioService()
         process = SimpleNamespace(name=lambda: "Player.exe", exe=lambda: "C:/Player.exe")
@@ -44,6 +64,8 @@ class AudioRegressions(unittest.TestCase):
             self.assertEqual(len(items), 2)
             self.assertFalse(audio.set_volume(mode, 1, 37, False, expected_item=items[1]))
             self.assertFalse(audio.set_mute(mode, 1, True, expected_item=items[1]))
+            self.assertIsNone(audio.read_current_volume(mode, 1, expected_item=items[1]))
+            self.assertIsNone(audio.create_peak_meter(mode, 1, expected_item=items[1]))
             self.assertEqual(protocol_sessions(audio, mode), [])
             for session in sessions:
                 session.SimpleAudioVolume.SetMasterVolume.assert_not_called()
