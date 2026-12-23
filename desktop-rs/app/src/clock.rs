@@ -179,7 +179,14 @@ pub fn render(style: usize, h: i32, m: i32, s: i32) -> Vec<u8> {
             (1, 0),
             0,
         );
-        a.text(&format!("{time} / 24H"), 14, 0xa0b7c7, (160, 228), (1, 2), 0);
+        a.text(
+            &format!("{time} / 24H"),
+            14,
+            0xa0b7c7,
+            (160, 228),
+            (1, 2),
+            0,
+        );
         a.offset = (16, 42)
     }
     match style{
