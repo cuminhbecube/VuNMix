@@ -4,6 +4,10 @@ VuNMix là bộ điều khiển âm lượng PC dùng ESP32-S3, màn hình màu 
 
 Dự án lấy cảm hứng từ ý tưởng MaxMix, nhưng firmware ESP32-S3, giao thức truyền, giao diện LVGL và ứng dụng desktop Python đã được viết lại để phù hợp với phần cứng VuNMix.
 
+## VuNMix Desktop 0.6.0 · Rust
+
+Bản Windows x64 thử nghiệm nằm trong [desktop-rs](desktop-rs). Dùng cùng firmware **0.5.3** và giữ cấu hình cảm ứng trên bo. Thoát app cũ ở khay hệ thống trước khi chạy. [Hướng dẫn và kiểm thử](docs/desktop-rust-0.6.0.md) · [Tải bản build Windows Rust](https://github.com/cuminhbecube/VuNMix/actions/workflows/desktop-rust.yml)
+
 ## Tính năng chính
 
 - Điều khiển âm lượng Windows trực tiếp từ thiết bị phần cứng.

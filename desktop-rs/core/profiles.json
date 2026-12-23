@@ -1,0 +1,102 @@
+{
+  "profiles": {
+    "Gaming": {
+      "output": {
+        "volume": 80,
+        "muted": false
+      },
+      "mic": {
+        "volume": 85,
+        "muted": false
+      },
+      "apps": {
+        "discord": {
+          "volume": 90,
+          "muted": false
+        },
+        "spotify": {
+          "volume": 35,
+          "muted": false
+        }
+      },
+      "triggers": {
+        "focused_apps": [
+          "steam",
+          "game"
+        ],
+        "running_apps": [],
+        "obs_streaming": false,
+        "hardware_modes": []
+      }
+    },
+    "Work": {
+      "output": {
+        "volume": 60,
+        "muted": false
+      },
+      "mic": {
+        "volume": 75,
+        "muted": false
+      },
+      "apps": {
+        "chrome": {
+          "volume": 80,
+          "muted": false
+        },
+        "msedge": {
+          "volume": 80,
+          "muted": false
+        },
+        "discord": {
+          "volume": 0,
+          "muted": true
+        }
+      },
+      "triggers": {
+        "focused_apps": [
+          "code",
+          "devenv"
+        ],
+        "running_apps": [],
+        "obs_streaming": false,
+        "hardware_modes": []
+      }
+    },
+    "Streaming": {
+      "output": {
+        "volume": 70,
+        "muted": false
+      },
+      "mic": {
+        "volume": 90,
+        "muted": false
+      },
+      "apps": {
+        "obs64": {
+          "volume": 80,
+          "muted": false
+        },
+        "discord": {
+          "volume": 70,
+          "muted": false
+        },
+        "spotify": {
+          "volume": 25,
+          "muted": false
+        }
+      },
+      "triggers": {
+        "focused_apps": [],
+        "running_apps": [
+          "obs64"
+        ],
+        "obs_streaming": true,
+        "hardware_modes": []
+      }
+    }
+  },
+  "auto_switch_enabled": false,
+  "hardware_mode_switch_enabled": false,
+  "version": 2,
+  "active_profile": ""
+}
