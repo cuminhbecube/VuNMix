@@ -213,11 +213,14 @@ static void drawModeMenu(lv_obj_t* root) {
     }
 }
 
+#include "CalibrationScreen.inc"
+
 static void Draw(lv_event_t* event) {
     if(lv_event_get_code(event)==LV_EVENT_DELETE) { if(lv_event_get_target(event)==s_root)s_root=nullptr;return; }
     if(lv_event_get_code(event)!=LV_EVENT_DRAW_MAIN)return;
     s_draw=lv_event_get_draw_ctx(event);lv_obj_get_coords(lv_event_get_target(event),&s_origin);
-    if (m.modeMenu) drawModeMenu(s_root);
+    if (m.calibration.stage!=TouchCalibration::Stage::Off) drawCalibration(s_root,m.calibration);
+    else if (m.modeMenu) drawModeMenu(s_root);
     else switch(s_theme) {
         case 1: windowsdark::draw(s_root);break;
         case 2: studio::draw(s_root);break;

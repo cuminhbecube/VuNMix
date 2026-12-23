@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include "TouchCalibration.h"
 
 // Theme presentation never owns audio, clock, input, or sleep state.
 // This small copied view model is also used by the native LVGL renderer.
@@ -15,6 +16,7 @@ struct Session {
 };
 struct ViewModel {
     Page page;
+    TouchCalibration::View calibration;
     bool modeMenu;
     uint8_t enabledModes;
     uint8_t mode;                 // Existing DisplayMode, unchanged.

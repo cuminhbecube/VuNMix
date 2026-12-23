@@ -174,7 +174,7 @@
   "rendering_sources_sha256_lf": {
     "src/Config.h": "3af3d69560d86caf87d08ff647d477907f06197fe680ecf9f72dd09654aeff81",
     "src/Display.cpp": "fa2a37385b02a354d0f665b5e0c08fea365dcf1b96d0ce14662211bb32294a62",
-    "src/Display.h": "a18f1391eb3996dea6c4e81cfd0efeb8b5b388d28107c995695424961ad07b77",
+    "src/Display.h": "c94d6c4254119afc722c348d879b45bf4deb3f8bc76eb21a8c20b4c1d7719568",
     "src/Enums.h": "abd0a4d14f6cc841bf55f0d5d4a0491bf491084cf41b095cda58f0c62194a500",
     "src/Structs.h": "7602a3ad1898403574032d961406c0e35fd053c5f215538120d3c8ba1f417253",
     "src/TouchUI.h": "56ab6c65acb36fe74f23e4bc8cc082c0e71e4a97be83558415bb43a4147c1ea4",
@@ -184,16 +184,18 @@
     "src/lv_font_vn_12.c": "b77847fd7042e3a67c14144761f936ede5ff818acc25f81b6e87cd6c0f473251",
     "src/lv_font_vn_14.c": "ea6da09bed20024857476c0c1ab0550fd3027ae6b06db833e632ce19d1d61191",
     "src/lv_font_vn_20.c": "f359acd5e99e41ac71013b7c214f9094a06487b374be2151a6f1b3121c6604cc",
+    "src/ui/CalibrationScreen.inc": "696e519b3e74d93f8a26bbe1295291470be31c533c548a54812e2d8b01d85524",
     "src/ui/Display.h": "12b9f81c868ab64f0716a4609947c56b2c1edd4546443ceefcd2f08737f44544",
     "src/ui/DisplayScreens.inc": "2b2e778406f828abd7daf066557bb9ad695bf19adc7468a879e7e7c970c48271",
     "src/ui/Input.h": "cb955ddeb274ada1bc5d3d5ab5f2f80783cbc971b34e4a352c5abd537e024c26",
     "src/ui/LegacyAliasBegin.inc": "2d588b611028c1e41a37f882c62f212ad266e9a2aad1c4fa33c931e9c4c9c069",
     "src/ui/LegacyAliasEnd.inc": "1c0dc779faccdfa3bb38592ebe4aadfcc3a645d518efefaa0be7c8428c4f6b45",
-    "src/ui/ThemeDispatch.inc": "95afc0c676aebeded14aa08fa8e057000d068238a4ec0946d41d074fa03e91da",
+    "src/ui/ThemeDispatch.inc": "2c8cfa31d5907bbf65d441f7c5cb768b3947ba156b1c631bfcb27013d2b705b1",
     "src/ui/ThemeLogo.c": "e9aa4e1351c92100484caa549e5db6fccd3a5f23170ccb5ee97ed396a53c7c36",
     "src/ui/ThemeLogo.h": "ae95cc0e0ed589efeebcd54adf147362105ed0306900ebe9ef40f05c7da19d6c",
-    "src/ui/ThemeRenderer.cpp": "60e23427a38ecf84dffc253977f7b7754fea68c6a1d09634fe937247840c258b",
-    "src/ui/ThemeRenderer.h": "73ba8249eafaa414dc32c633d1f729602f78c2f9cddd0863c16fa19154612fb3",
+    "src/ui/ThemeRenderer.cpp": "1e29e5a45acbfec4c06c67f19f6cbb49088f87993c8e06b8a81f8f54dc8262f8",
+    "src/ui/ThemeRenderer.h": "b505b18fcfc2addcb64da0463de57381738d837c4dd74d3d1e48f2bfd5a3d4ae",
+    "src/ui/TouchCalibration.h": "d329f9afcd6a7d1e09385c7a460f301a0f8b648dffab5d6453fff994515f6efc",
     "src/ui/modules/Display.h": "6df6471240ce0b895d87eec67dcf2c9e8db583d8694802f7398e6095b9e9f664",
     "src/ui/modules/DisplayClock.inc": "d520118cb27f7b282b63eefd6689b7cb996afc9051b78c7794e6e6197e1e0cf4",
     "src/ui/modules/DisplayClockArt.inc": "9b15db5f4014d910419aac07a4260349c958d838d52a1e7bd456173704d5ba74",
@@ -206,7 +208,7 @@
     "src/ui/modules/DisplayCoreState.inc": "2b54a904e99c7d29895f17975f7612d9a638dfd74f81ed80b103e1a21023708d",
     "src/ui/modules/DisplayGameLifecycle.inc": "bb999d51effb27a1ff7121f0a7ee662f05248e04f7886f438548152751bf9b14",
     "src/ui/modules/DisplayHealth.inc": "edd5187ed46b2477069c2efc0a1a90df063b58652935bf1347e4cff956c03b7a",
-    "src/ui/modules/DisplayInputTest.inc": "e966213275bd448522cbdc4b2289035092878d80fbe9378063b2f664af180fde",
+    "src/ui/modules/DisplayInputTest.inc": "85e4801526aebe92c9f41bf546640aaa5bc0176ae896b4c2d9c82d438e7319ff",
     "src/ui/modules/DisplayMixerMedia.inc": "b9df6cad3d3e2c8bbd4aa7c3f5dc6a07e0e942f792a41f1c3234db1414119339",
     "src/ui/modules/DisplayShellLifecycle.inc": "5b2b656776c2d65515a78e7a3e2f84967af22aef45d773a17e4eb7e1011b1359",
     "src/ui/modules/DisplayStandalone.inc": "3de89f75300459a1b2e240b424498cfb9d47aa874986d2c88b1880b4696651a9",
@@ -230,6 +232,6 @@
     "stable_largest_free_block": 57896,
     "stable_objects": 6,
     "max_host_lvgl_heap_bytes": 19424,
-    "rendered_frames": 13299
+    "rendered_frames": 13523
   }
 }

@@ -9,6 +9,7 @@
 #include "LedPreview.h"
 #include "Input.h"
 #include "TouchUI.h"
+#include "CalibrationWizard.h"
 #include <Adafruit_NeoPixel.h>
 #include <Preferences.h>
 
@@ -47,6 +48,7 @@ uint32_t g_TimeSyncMillis = 0;
 bool g_TimeValid = false;
 bool g_ClockMode = false;
 static TouchUI::Pointer touchPointer;
+static TouchCalibration::Wizard calibration;
 static bool touchMenu = false;
 static bool awaitingSession = false;
 static TouchUI::Screen displayedTouchScreen{};
@@ -62,6 +64,7 @@ uint8_t GetIndexForMode(DisplayMode mode);
 bool ProcessEncoderRotation();
 bool ProcessEncoderButton();
 bool ProcessTouch();
+static bool ProcessCalibration();
 static TouchUI::Screen CurrentTouchScreen();
 bool RefreshDisplaySleepState();
 bool ProcessSleep();
@@ -102,6 +105,7 @@ void setup()
     ResetState();
 
     preferences.begin("vunmix", false);
+    TouchCalibration::storage().load(preferences);
     if (preferences.getBytesLength("settings") == sizeof(DeviceSettings)) {
         preferences.getBytes("settings", &g_Settings, sizeof(DeviceSettings));
     }
@@ -142,7 +146,7 @@ void loop()
     uint32_t last = g_Now;
     g_Now = millis();
 
-    Input::Update();
+    Input::Update(calibration.active());
 
     if (Input::g_KeyStatesChanged) {
         Input::g_KeyStatesChanged = false;
@@ -189,7 +193,7 @@ void loop()
         DeviceThemeProtocol::Request request = {};
         if (Communications::TakeDeviceThemeRequest(request)) {
             const auto prepared = DeviceThemeControl::Prepare(
-                request, Display::DeviceTheme(), g_ClockMode || g_DisplayAsleep,
+                request, Display::DeviceTheme(), g_ClockMode || g_DisplayAsleep || calibration.active(),
                 [](uint8_t theme) { return Display::SetDeviceTheme(theme); },
                 [](uint8_t theme) { return preferences.putUChar("ui_theme", theme) == 1; }, extendedTheme
             );
@@ -256,25 +260,15 @@ void loop()
         g_SettingsSavePending = false;
     }
 
-    if (ProcessEncoderRotation())
-    {
-        g_LastActivity = g_Now;
-        g_LastVolumeActivity = g_Now;
-        g_DisplayDirty = true;
-    }
-
-    if (ProcessTouch())
-    {
-        g_LastActivity = g_Now;
-        g_LastVolumeActivity = g_Now;
-        g_DisplayDirty = true;
-    }
-
-    if (ProcessEncoderButton())
-    {
-        g_LastActivity = g_Now;
-        g_LastVolumeActivity = g_Now;
-        g_DisplayDirty = true;
+    if (!ProcessCalibration()) {
+        // Always poll all three independent input sources.
+        const bool rotation=ProcessEncoderRotation();
+        const bool touch=ProcessTouch();
+        const bool button=ProcessEncoderButton();
+        if (rotation || touch || button) {
+            g_LastActivity = g_LastVolumeActivity = g_Now;
+            g_DisplayDirty = true;
+        }
     }
 
     if (ProcessSleep())
@@ -326,7 +320,7 @@ void loop()
         // clock or sleeping screen is visible, without waking/resetting it.
         if (themeStatus == DeviceThemeProtocol::Status::APPLIED
                 || themeStatus == DeviceThemeProtocol::Status::SAVED_DEFERRED) {
-            if (g_ClockMode || g_DisplayAsleep)
+            if (g_ClockMode || g_DisplayAsleep || calibration.active())
                 themeStatus = DeviceThemeProtocol::Status::SAVED_DEFERRED;
             else if (Display::ActiveDeviceTheme() != Display::DeviceTheme())
                 themeStatus = DeviceThemeProtocol::Status::FAILED;
@@ -681,7 +675,7 @@ bool ProcessTouch()
     const uint8_t fingers = Input::LastTouchFingers();
     const auto screen = CurrentTouchScreen();
     TouchUI::Point point{};
-    const bool valid = !fingers || TouchUI::toScreen(Input::LastTouchX(), Input::LastTouchY(), TOUCH_ROTATION, point);
+    const bool valid = !fingers || TouchCalibration::map(Input::LastTouchX(), Input::LastTouchY(), TOUCH_ROTATION, point);
     const bool awake = !g_DisplayAsleep && !g_ClockMode && !g_PcAsleep;
     const bool online = g_HeartbeatTimeout && int32_t(g_HeartbeatTimeout-g_Now)>0;
     const bool enabled = awake && online && valid && screen.mode != MODE_SPLASH &&
@@ -708,6 +702,70 @@ bool RefreshDisplaySleepState()
     bool changed = nextState != g_DisplayAsleep;
     g_DisplayAsleep = nextState;
     return changed;
+}
+
+// A tap can launch calibration only if it starts and ends on the button
+// while INPUT TEST is visible. Physical M works regardless of axis mapping.
+static bool CalibrationTap(bool fresh,uint8_t fingers,TouchCalibration::Raw raw)
+{
+    static bool down=false, armed=false;
+    static uint32_t started=0;
+    const bool visible=!calibration.active() && !g_PcAsleep &&
+        g_SessionInfo.mode==MODE_SPLASH && Display::InputTestVisible();
+    if (!visible) armed=false;
+    if (!fresh) return false;
+    if (!fingers) {
+        bool launch=down && armed && uint32_t(g_Now-started)<800U;
+        down=armed=false;
+        return launch;
+    }
+    TouchUI::Point point{};
+    const bool hit=fingers==1 && visible &&
+        TouchCalibration::map(raw.x,raw.y,TOUCH_ROTATION,point) && TouchCalibration::launchButton.has(point);
+    if (!down) { down=true; started=g_Now; armed=hit; }
+    else if (!hit) armed=false;
+    return false;
+}
+
+static bool ProcessCalibration()
+{
+    static uint32_t previous=0;
+    const uint32_t counter=Input::TouchSampleCounter();
+    const bool fresh=counter!=previous;
+    previous=counter;
+    const uint8_t fingers=Input::LastTouchFingers();
+    const TouchCalibration::Raw raw{Input::LastTouchX(),Input::LastTouchY()};
+    const char key=Input::CalibrationKey();
+    const bool launch=CalibrationTap(fresh,fingers,raw);
+    const bool start=!calibration.active() && !g_PcAsleep && (key=='C' || launch);
+    if (!calibration.active() && !start) return false;
+    if (start) {
+        touchMenu=false;
+        touchPointer=TouchUI::Pointer{};
+        calibration.begin(g_Now,Input::TouchAvailable());
+        g_DisplayDirty=true;
+    }
+    // Keep the serial protocol and host power policy running. The wizard
+    // exclusively owns input and never writes to audio or desktop settings.
+    Input::ConsumeTouchEvent();
+    Input::g_ButtonEvent=Input::none;
+    Input::g_EncoderSteps=0;
+    const auto before=calibration.view();
+    if (g_PcAsleep) calibration.cancel();
+    else {
+        g_ClockMode=false;
+        g_LastActivity=g_LastVolumeActivity=g_Now;
+        if (!start) calibration.update(g_Now,fresh,fingers,raw,key,preferences);
+    }
+    const auto& after=calibration.view();
+    if (before.stage!=after.stage || before.step!=after.step || before.hint!=after.hint ||
+        before.contact!=after.contact || before.cursor.x!=after.cursor.x || before.cursor.y!=after.cursor.y)
+        g_DisplayDirty=true;
+    // Suppress any held contact through release, even if cancellation was
+    // caused by host sleep. A stuck panel must not block physical buttons.
+    if (!calibration.active())
+        touchPointer.sample(CurrentTouchScreen(),g_Now,fingers,{},false);
+    return true;
 }
 
 bool ProcessSleep()
@@ -833,6 +891,11 @@ void UpdateDisplay()
     }
 
     Display::Wake();
+
+    if (calibration.active()) {
+        Display::CalibrationScreen(calibration.view());
+        return;
+    }
 
     // Clock standby mode — show fullscreen digital clock
     if (g_ClockMode && g_TimeValid)

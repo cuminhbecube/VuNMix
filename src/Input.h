@@ -14,7 +14,9 @@ enum class InputEvent {
 
 namespace Input {
     void Initialize();
-    void Update();
+    void Update(bool calibrating = false);
+    // One event per scan. C opens the wizard, other keys are wizard-only.
+    char CalibrationKey();
 
     enum class TouchEvent : uint8_t {
         None,
