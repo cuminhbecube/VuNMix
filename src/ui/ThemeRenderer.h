@@ -15,6 +15,8 @@ struct Session {
 };
 struct ViewModel {
     Page page;
+    bool modeMenu;
+    uint8_t enabledModes;
     uint8_t mode;                 // Existing DisplayMode, unchanged.
     char selectChannel;           // 'A'/'B' only for Game selection.
     Session current, alternate, previous, next;

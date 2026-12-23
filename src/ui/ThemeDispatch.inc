@@ -61,6 +61,15 @@ static bool RenderTheme(const ThemeUI::ViewModel& view) {
 }
 static void ClassicResult() { s_activeDeviceTheme=s_selectedDeviceTheme?255:0; }
 
+void TouchMenuScreen(DisplayMode mode) {
+    auto view = ThemeModel(ThemeUI::Page::Health, mode);
+    view.modeMenu = true;
+    view.enabledModes = (1U << MODE_HEALTH);
+    for (int i=0; i<3; ++i)
+        if (g_SessionInfo.sessions[i]) view.enabledModes |= 1U << (i+1);
+    if (g_SessionInfo.sessions[2]) view.enabledModes |= 1U << MODE_GAME;
+    RenderTheme(view);
+}
 void SplashScreen() {
     auto view=ThemeModel(ThemeUI::Page::Offline,MODE_SPLASH);
     if(RenderTheme(view))return;

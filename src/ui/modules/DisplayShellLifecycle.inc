@@ -137,6 +137,7 @@
         s_touchStatusLabel = nullptr;
         s_touchEventLabel = nullptr;
         s_touchRawLabel = nullptr;
+        s_touchDot = nullptr;
         for (int i = 0; i < 8; ++i) s_healthRows[i] = nullptr;
         s_cpuArc = nullptr;
         s_cpuVal = nullptr;

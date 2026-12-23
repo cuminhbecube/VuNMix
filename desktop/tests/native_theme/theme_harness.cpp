@@ -27,9 +27,10 @@ bool g_KeyStatesChanged = false;
 bool TouchAvailable() { return true; }
 TouchEvent LastTouchEvent() { return TouchEvent::None; }
 uint8_t LastTouchRawGesture() { return 0; }
-uint8_t LastTouchFingers() { return 0; }
-uint16_t LastTouchX() { return 0; }
-uint16_t LastTouchY() { return 0; }
+static uint8_t testFingers = 0;
+uint8_t LastTouchFingers() { return testFingers; }
+uint16_t LastTouchX() { return 139; }
+uint16_t LastTouchY() { return 170; }
 bool TouchIntActive() { return false; }
 uint32_t TouchSampleCounter() { return 0; }
 }
@@ -351,6 +352,15 @@ void lifecycle(const std::string &directory) {
             refresh();
             require(Display::ActiveDeviceTheme() == theme, "Non-clock theme was not applied");
             snapshot(cycle, theme, "output");
+            if (theme == 3 || theme == 6 || theme >= 8) {
+                const auto normal = framebuffer;
+                Display::TouchMenuScreen(MODE_OUTPUT); refresh();
+                require(framebuffer != normal, "Touch menu did not open");
+                snapshot(cycle, theme, "menu");
+                Display::TouchMenuScreen(MODE_GAME); refresh();
+                Display::DeviceEditScreen(&output, "Out", MODE_OUTPUT); refresh();
+                require(Display::ActiveDeviceTheme() == theme, "Touch menu changed theme");
+            }
             output.data.volume = 0;
             Display::DeviceEditScreen(&output, "Out", MODE_OUTPUT); refresh();
             snapshot(cycle, theme, "output-zero");
@@ -438,6 +448,16 @@ void lifecycle(const std::string &directory) {
             Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
             if (theme == 0) check_classic_game_labels();
             snapshot(cycle, theme, "game-full");
+            if (theme == 0) {
+                voice.data.isMuted = true;
+                voice.data.volume = 0;
+                Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
+                const auto silent = framebuffer;
+                voice.data.volume = 1;
+                Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
+                require(framebuffer != silent && voice.data.isMuted, "Muted fader hid a one-percent change");
+                voice.data.isMuted = false;
+            }
             voice.data.volume = 80; alternate.data.volume = 55;
             Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
             require(framebuffer != previous, "Game A/B live values failed to repaint"); ++dynamic_checks;
@@ -470,8 +490,15 @@ void lifecycle(const std::string &directory) {
             Input::g_RawKeyStates[0] = true;
             Display::KeyTestScreen(); refresh();
             snapshot(cycle, theme, "key-test");
+            const auto idle_pixel = framebuffer[100 * WIDTH + 170];
+            Input::testFingers = 1;
+            Display::KeyTestScreen(); refresh();
+            require(framebuffer[100 * WIDTH + 170] != idle_pixel, "Touch marker misplaced");
+            snapshot(cycle, theme, "touch-test");
+            Input::testFingers = 0;
             Input::g_RawKeyStates[0] = false;
             Display::KeyTestScreen(); refresh();
+            require(framebuffer[100 * WIDTH + 170] == idle_pixel, "Touch marker remained after lift");
             clock_tick += 16;
             g_Now = clock_tick;
             g_HeartbeatTimeout = g_Now + 5000;

@@ -78,7 +78,7 @@
             // Device icon circle
             lv_obj_t* iconBg = lv_obj_create(card);
             lv_obj_set_size(iconBg, 22, 22);
-            lv_obj_align(iconBg, LV_ALIGN_LEFT_MID, 6, 0);
+            lv_obj_align(iconBg, LV_ALIGN_LEFT_MID, 39, 0);
             lv_obj_set_style_bg_color(iconBg, accent, LV_PART_MAIN);
             lv_obj_set_style_bg_opa(iconBg, LV_OPA_20, LV_PART_MAIN);
             lv_obj_set_style_radius(iconBg, LV_RADIUS_CIRCLE, LV_PART_MAIN);
@@ -95,15 +95,19 @@
             s_titleLabel = lv_label_create(card);
             lv_obj_set_style_text_font(s_titleLabel, &lv_font_vn_12, LV_PART_MAIN);
             lv_obj_set_style_text_color(s_titleLabel, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-            lv_obj_set_width(s_titleLabel, SW - 120);
+            lv_obj_set_width(s_titleLabel, SW - 146);
             lv_label_set_long_mode(s_titleLabel, LV_LABEL_LONG_DOT);
-            lv_obj_align(s_titleLabel, LV_ALIGN_LEFT_MID, 34, 0);
+            lv_obj_align(s_titleLabel, LV_ALIGN_LEFT_MID, 68, 0);
 
-            // Scroll arrows indicator
+            // Separate left and right targets, with the source between them.
+            s_volLabelB = lv_label_create(card);
+            lv_obj_set_style_text_font(s_volLabelB, &lv_font_montserrat_16, LV_PART_MAIN);
+            lv_obj_set_style_text_color(s_volLabelB, accent, LV_PART_MAIN);
+            lv_obj_align(s_volLabelB, LV_ALIGN_LEFT_MID, 12, 0);
             s_subLabel = lv_label_create(card);
             lv_obj_set_style_text_font(s_subLabel, &lv_font_montserrat_14, LV_PART_MAIN);
             lv_obj_set_style_text_color(s_subLabel, accent, LV_PART_MAIN);
-            lv_obj_align(s_subLabel, LV_ALIGN_RIGHT_MID, -6, 0);
+            lv_obj_align(s_subLabel, LV_ALIGN_RIGHT_MID, -12, 0);
         }
 
         // Update values
@@ -129,10 +133,8 @@
         UpdateAppIcon(session->data.id, mode);
 
         // Scroll arrows
-        String arrows = "";
-        if (canScrollLeft) arrows += LV_SYMBOL_LEFT " ";
-        if (canScrollRight) arrows += LV_SYMBOL_RIGHT;
-        lv_label_set_text(s_subLabel, arrows.c_str());
+        lv_label_set_text(s_volLabelB, canScrollLeft ? LV_SYMBOL_LEFT : "");
+        lv_label_set_text(s_subLabel, canScrollRight ? LV_SYMBOL_RIGHT : "");
     }
 
     // =========================================================

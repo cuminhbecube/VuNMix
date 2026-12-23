@@ -33,7 +33,11 @@ static void segments(lv_obj_t* s, int x, int y, int count, int value, uint32_t o
 
 static void header(lv_obj_t* s, const Palette& p, const char* title) {
     reset(s, p.bg);
-    text(s, 15, 10, 224, title, f14, p.accent);
+    if (m.page == Page::Offline) text(s, 15, 10, 224, title, f14, p.accent);
+    else {
+        for (int i=0; i<3; ++i) box(s, 15, 12+i*5, 16, 2, p.accent, 1);
+        text(s, 41, 10, 202, title, f14, p.accent);
+    }
     box(s, 251, 16, 6, 6, m.pcConnected ? p.second : p.dim, 3);
     text(s, 261, 11, 44, m.pcConnected ? "USB" : "OFF", f12, p.dim, LV_TEXT_ALIGN_RIGHT);
     box(s, 15, 33, 290, 1, p.rule);
@@ -59,7 +63,11 @@ static void rows(lv_obj_t* s, const Palette& p, bool browse) {
         if (current) box(s, 9, y, 302, browse ? 57 : 43, p.accent, 8);
         text(s, 16, y + 4, 205, name(item), vn14, ink);
         text(s, 224, y + 3, 78, volume(item,true), f16, ink, LV_TEXT_ALIGN_RIGHT);
-        text(s, 16, y + 23, 230, item.available ? role(item, current) : "--", f12, current ? ink : p.dim);
+        if (!browse && current) {
+            bar(s, 16, y + 32, 286, 5, item.volume, p.rule, ink, 2);
+        } else {
+            text(s, 16, y + 23, 230, item.available ? role(item, current) : "--", f12, current ? ink : p.dim);
+        }
         if (browse && item.available) bar(s, 16, y + 44, 286, 4, item.volume, p.rule, current ? ink : p.accent, 2);
     }
 }

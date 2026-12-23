@@ -18,6 +18,10 @@ Record firmware/app versions, COM port, test PC OS build, pass/fail and logs.
 | H09 | Run app 24-72h: OBS offline/online, media, ducking | RSS/handles/threads plateau; no crash or audio regression | NOT RUN |
 | H10 | Buttons/touch/LED brightness sleep and clock | Inputs responsive; safe awake-only gesture; no IO conflicts | NOT RUN |
 | H11 | Flash full firmware on blank spare board | Bootloader/partition/firmware offsets validated | NOT RUN |
+| H12 | v0.5.2 INPUT TEST, touch four corners and center | Dot tracks finger in both axes, close to (0,0), (319,239) and (160,120) | NOT RUN |
+| H13 | Tap each displayed mode, browse and confirm on all 16 themes | Highlight follows target and only explicit confirmation requests a Windows default | NOT RUN |
+| H14 | Tap 0/50/100, drag each fader and arc, mute A and B independently | Correct channel, stored level and Windows mute state. VU, empty areas and cross-channel motion issue no unrelated command | NOT RUN |
+| H15 | Hold across clock wake, USB disconnect and theme changes | No leaked press, volume or source change on release | NOT RUN |
 
 ## Collect a reproducible evidence bundle
 

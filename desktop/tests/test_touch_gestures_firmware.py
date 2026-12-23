@@ -11,16 +11,6 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 
 
-def extract_function(source, signature):
-    start = source.index(signature)
-    opening = source.index("{", start)
-    depth, end = 1, opening + 1
-    while depth:
-        depth += (source[end] == "{") - (source[end] == "}")
-        end += 1
-    return source[start:end]
-
-
 class TouchGesturesFirmwareTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -35,7 +25,14 @@ class TouchGesturesFirmwareTests(unittest.TestCase):
             (root / name).write_text('#include "' + fixture + '"\n', encoding="utf-8")
         main = (REPO / "src/main.cpp").read_text(encoding="utf-8")
         source = '#include "' + (REPO / "src/Input.cpp").as_posix() + '"\n'
+        source += '#include "' + (REPO / "src/TouchUI.h").as_posix() + '"\n'
         source += r'''
+bool g_PcAsleep = false, touchMenu = false, awaitingSession = false;
+TouchUI::Pointer touchPointer;
+TouchUI::Screen displayedTouchScreen{};
+DeviceSettings g_Settings;
+uint32_t g_HeartbeatTimeout=50000, g_LastActivity=0, g_LastVolumeActivity=0;
+uint8_t themeId=0;
 bool g_DisplayAsleep = false;
 bool g_ClockMode = false;
 uint32_t g_Now = 0, g_LastSteps = 0;
@@ -47,13 +44,17 @@ namespace Communications {
     void Write(Command command) { commands.push_back(command); }
     void SendMediaControl(uint8_t) {}
 }
-namespace Display { void ResetTimers() {} }
-void PreviousSession() {}
-void NextSession() {}
-uint8_t GetIndexForMode(DisplayMode) { return 0; }
+namespace Display {
+    void ResetTimers() {}
+    uint8_t DeviceTheme() { return themeId; }
+    uint8_t ActiveDeviceTheme() { return themeId; }
+}
+bool CanScrollLeft();
+bool CanScrollRight();
+uint8_t GetIndexForMode(DisplayMode);
 '''
-        source += extract_function(main, "bool ProcessEncoderButton()\n") + "\n"
-        source += extract_function(main, "bool ProcessTouch()\n") + "\n"
+        source += main[main.index("void PreviousSession(void)"):main.index("void ComputeVolumeChange(")]
+        source += main[main.index("static void ActivateSelection()"):main.index("bool RefreshDisplaySleepState()\n")]
         source += r'''
 using Input::TouchEvent;
 
@@ -78,7 +79,17 @@ static void expect(TouchEvent wanted) {
     }
 }
 
-static void applyTouch() { ProcessTouch(); ProcessEncoderButton(); }
+static void applyTouch() {
+    displayedTouchScreen = CurrentTouchScreen();
+    ProcessTouch(); ProcessEncoderButton();
+}
+static uint32_t timeMs=1000;
+static void pointer(uint8_t fingers, int x, int y, uint8_t gesture=0) {
+    timeMs+=25;
+    report(timeMs, gesture, fingers, 239-y, x);
+    applyTouch();
+}
+static void tap(int x,int y) { pointer(1,x,y); pointer(0,0,0); }
 
 int main(int argc, char** argv) {
     assert(argc == 2);
@@ -99,18 +110,172 @@ int main(int argc, char** argv) {
         testReadFails = true;
         report(1451, 0, 0); expect(TouchEvent::Tap);
         report(2000, 0, 0); expect(TouchEvent::None);
-    } else if (strcmp(scenario, "software_double") == 0) {
-        report(1000, 0, 1); applyTouch();
-        report(1100, 0, 0); applyTouch();
+    } else if (strcmp(scenario, "no_global_gestures") == 0) {
+        g_ModeStates.states[MODE_OUTPUT] = STATE_EDIT;
+        for (uint8_t code: {1,2,3,4,5,11,12}) {
+            pointer(1, 260, 151);
+            pointer(1, 260, 40, code);
+            pointer(0, 0, 0, code);
+            pointer(0, 0, 0, code);
+        }
+        tap(15,95); tap(15,95); // blank area
+        assert(commands.empty() && g_Sessions[0].data.volume == 50);
+        assert(!g_Sessions[0].data.isMuted && !g_Sessions[0].data.isDefault);
+        tap(160,105);
+        assert(commands.size()==1 && commands.back()==Command::VOLUME_CURR_CHANGE);
+        assert(g_Sessions[0].data.isMuted);
+        tap(160,105);
+        assert(commands.size()==2 && !g_Sessions[0].data.isMuted);
+    } else if (strcmp(scenario, "xy") == 0) {
+        using namespace TouchUI;
+        Point p;
+        assert(toScreen(0,0,3,p) && p.x==0 && p.y==239);
+        assert(toScreen(239,319,3,p) && p.x==319 && p.y==0);
+        assert(toScreen(0,319,1,p) && p.x==0 && p.y==0);
+        assert(toScreen(319,239,2,p) && p.x==0 && p.y==0);
+        assert(toScreen(319,239,0,p) && p.x==319 && p.y==239);
+        assert(!toScreen(240,0,3,p) && !toScreen(0,320,3,p) && !toScreen(4095,4095,1,p));
+    } else if (strcmp(scenario, "all_layouts") == 0) {
+        using namespace TouchUI;
+        // Known positions from the 320x240 frames, independent of the hit map.
+        const Point track[] = {{160,45},{160,142},{139,108},{190,175},
+            {100,177},{186,186},{101,160},{160,160},{160,158},{48,108},
+            {251,160},{160,160},{84,136},{160,67},{81,50},{159,116}};
+        const Point number[] = {{160,105},{53,115},{280,130},{101,132},{100,110},
+            {130,130},{54,85},{111,130},{148,104},{148,104},{160,103},{150,109},
+            {78,98},{285,46},{185,72},{280,95}};
+        const Point name[] = {{160,170},{69,52},{50,185},{152,83},{59,203},{132,62},
+            {146,205},{140,82},{72,48},{119,54},{160,57},{72,48},{110,183},
+            {72,48},{203,115},{95,95}};
+        const Point readonly[] = {{246,22},{213,169},{169,221},{160,203},{231,155},
+            {195,214},{250,128},{232,191},{154,220},{292,115},{182,219},
+            {157,220},{202,135},{154,105},{140,221},{150,219}};
+        const Point prev[] = {{32,174},{58,60},{129,110},{170,85},{120,66},{128,79},
+            {42,50},{130,107},{80,65}};
+        const int pitch[] = {0,53,43,51,62,45,80,34,63};
+        const Point channelA[] = {{72,119},{80,151},{141,142},{200,142},{74,177},
+            {144,109},{80,175},{157,111},{75,160}};
+        const Point channelB[] = {{248,119},{240,151},{306,142},{200,222},{206,177},
+            {144,213},{269,183},{157,200},{224,160}};
+        for (uint8_t theme=0; theme<16; ++theme) {
+            Screen s{theme,MODE_OUTPUT,1,0,2,3,false,false,0,0};
+            auto h=hitTest(s,track[theme]);
+            assert(h.action==Action::Level && h.target==INDEX_CURRENT);
+            assert(h.level(track[theme])>=49 && h.level(track[theme])<=51);
+            assert(hitTest(s,number[theme]).action==Action::Mute);
+            assert(hitTest(s,name[theme]).action==Action::Browse);
+            assert(hitTest(s,readonly[theme]).action==Action::None);
+            s.mode=MODE_INPUT;
+            assert(hitTest(s,track[theme]).action==Action::Level);
+            s.mode=MODE_APPLICATION;
+            Point app=theme==5 ? Point{164,172} : theme==6 ? Point{253,199} : track[theme];
+            assert(hitTest(s,app).action==Action::Level);
+            s.mode=MODE_GAME;
+            s.state=STATE_GAME_EDIT;
+            int i=theme<8 ? theme : 8;
+            h=hitTest(s,channelA[i]);
+            assert(h.action==Action::Level && h.target==INDEX_ALTERNATE);
+            h=hitTest(s,channelB[i]);
+            assert(h.action==Action::Level && h.target==INDEX_CURRENT);
+            s.mode=MODE_OUTPUT; s.selecting=true;
+            Point row=prev[i];
+            assert(hitTest(s,row).action==Action::Previous);
+            if (!i) row.x=160; else row.y+=pitch[i];
+            assert(hitTest(s,row).action==Action::Confirm);
+            if (!i) row.x=289; else row.y+=pitch[i];
+            assert(hitTest(s,row).action==Action::Next);
+            s.mode=MODE_HEALTH; s.selecting=false;
+            bool modes[6]={};
+            bool hasMenu=false;
+            for(int y=0;y<240;y+=3) for(int x=0;x<320;x+=3) {
+                h=hitTest(s,{x,y});
+                if (h.action==Action::Mode) modes[h.target]=true;
+                else if (h.action==Action::Menu) hasMenu=true;
+                else assert(h.action==Action::None);
+            }
+            if (hasMenu) {
+                s.menu=true;
+                for (int n=0;n<6;n++) {
+                    h=hitTest(s,{80+n%2*154,72+n/2*64});
+                    if (n==5) assert(h.action==Action::Back);
+                    else {assert(h.action==Action::Mode); modes[h.target]=true;}
+                }
+            }
+            for (int m=1;m<6;++m) assert(modes[m]);
+        }
+    } else if (strcmp(scenario, "drag") == 0) {
+        themeId=8;
+        g_ModeStates.states[MODE_OUTPUT]=STATE_EDIT;
+        g_Sessions[0].data.isMuted=true;
+        pointer(1,19,158);
+        pointer(1,89,158); assert(g_Sessions[0].data.volume==25);
+        pointer(1,90,158); assert(commands.size()==1);
+        pointer(1,160,158); assert(g_Sessions[0].data.volume==50);
+        pointer(1,310,158);
+        pointer(0,0,0); assert(g_Sessions[0].data.volume==100);
+        tap(19,158); assert(g_Sessions[0].data.volume==0);
+        tap(19,158); assert(commands.size()==4);
+        assert(g_Sessions[0].data.isMuted);
+        themeId=9;
+        tap(48,48); assert(g_Sessions[0].data.volume==100);
+        tap(48,168); assert(g_Sessions[0].data.volume==0);
+        themeId=14;
+        tap(81,50); assert(g_Sessions[0].data.volume==50);
+        tap(81,162); assert(g_Sessions[0].data.volume==50);
+        tap(44,142); assert(g_Sessions[0].data.volume==0);
+        tap(118,142); assert(g_Sessions[0].data.volume==100);
+    } else if (strcmp(scenario, "game") == 0) {
+        g_SessionInfo.mode=MODE_GAME;
+        g_ModeStates.states[MODE_GAME]=STATE_GAME_EDIT;
+        themeId=12;
+        g_Sessions[1]=g_Sessions[0]; g_Sessions[1].data.id=4;
+        tap(22,161); assert(g_Sessions[1].data.volume==0 && g_Sessions[0].data.volume==50);
+        assert(commands.back()==Command::VOLUME_ALT_CHANGE);
+        tap(297,161); assert(g_Sessions[0].data.volume==100 && g_Sessions[1].data.volume==0);
+        assert(commands.back()==Command::VOLUME_CURR_CHANGE);
+        pointer(1,38,161); pointer(1,205,161); pointer(0,0,0);
+        assert(commands.size()==2);
+        tap(78,123); assert(g_Sessions[1].data.isMuted && !g_Sessions[0].data.isMuted);
+        tap(218,123); assert(g_Sessions[0].data.isMuted);
+        tap(221,88); assert(g_ModeStates.states[MODE_GAME]==STATE_SELECT_B);
+    } else if (strcmp(scenario, "cancel") == 0) {
+        g_ModeStates.states[MODE_OUTPUT]=STATE_EDIT;
+        themeId=8;
+        pointer(1,158,111); pointer(1,185,111); pointer(0,0,0);
+        pointer(1,290,157); pointer(1,290,91); pointer(0,0,0);
+        pointer(1,290,157); pointer(2,290,157); pointer(1,181,157); pointer(0,0,0);
+        pointer(1,290,157); g_Sessions[0].data.id=4; pointer(0,0,0);
+        pointer(1,290,157); timeMs+=250; pointer(0,0,0);
+        pointer(1,290,157); themeId=11; pointer(0,0,0);
+        pointer(1,290,157); pointer(1,800,150); pointer(0,0,0);
+        g_PcAsleep=true; tap(260,159); g_PcAsleep=false;
+        g_ClockMode=true; pointer(1,42,159); pointer(1,160,159); pointer(0,0,0);
+        assert(!g_ClockMode);
+        g_HeartbeatTimeout=1; tap(200,159);
+        g_HeartbeatTimeout=50000;
+        g_Sessions[0].data.id=0; tap(200,159);
+        g_Sessions[0].data.id=2;
+        g_SessionInfo.mode=MODE_SPLASH; tap(200,159);
         assert(commands.empty());
-        report(1200, 0, 1); applyTouch();
-        report(1300, 0, 0); applyTouch();
-        assert(g_ModeStates.states[MODE_OUTPUT] == STATE_NAVIGATE);
-        assert(!g_Sessions[INDEX_CURRENT].data.isDefault);
-        assert(g_Sessions[INDEX_CURRENT].data.isMuted);
-        assert(commands.size() == 1 && commands[0] == Command::VOLUME_CURR_CHANGE);
-        report(2000, 0, 0); applyTouch();
-        assert(commands.size() == 1);
+    } else if (strcmp(scenario, "navigate") == 0) {
+        themeId=8;
+        g_Sessions[INDEX_NEXT]=g_Sessions[0]; g_Sessions[INDEX_NEXT].data.id=4;
+        tap(57,191);
+        assert(g_SessionInfo.current==1 && g_ModeStates.states[MODE_OUTPUT]==STATE_NAVIGATE);
+        assert(commands.size()==1 && commands.back()==Command::SESSION_INFO);
+        tap(57,124); assert(commands.size()==1); // wait for host selection
+        awaitingSession=false;
+        tap(57,124); assert(g_Sessions[0].data.isDefault);
+        assert(g_ModeStates.states[MODE_OUTPUT]==STATE_EDIT);
+        assert(commands.size()==3 && commands.back()==Command::VOLUME_CURR_CHANGE);
+        tap(81,50); assert(g_ModeStates.states[MODE_OUTPUT]==STATE_NAVIGATE);
+        tap(22,19); assert(touchMenu);
+        tap(208,194); assert(!touchMenu && g_SessionInfo.mode==MODE_OUTPUT);
+        tap(22,19); tap(208,61); assert(g_SessionInfo.mode==MODE_INPUT && !touchMenu);
+        tap(190,158); assert(commands.back()==Command::SESSION_INFO);
+        themeId=0; tap(287,224); assert(g_SessionInfo.mode==MODE_HEALTH);
+        tap(160,105); assert(commands.back()==Command::SESSION_INFO);
+        tap(31,224); assert(g_SessionInfo.mode==MODE_OUTPUT);
     } else if (strcmp(scenario, "hardware_taps") == 0) {
         report(1000, 0, 1);
         report(1050, 0x05, 1); expect(TouchEvent::None);
@@ -220,8 +385,26 @@ int main(int argc, char** argv) {
     def test_single_tap_waits_for_window_without_another_report(self):
         self.run_scenario("single")
 
-    def test_double_tap_mutes_without_selecting_another_default_device(self):
-        self.run_scenario("software_double")
+    def test_gestures_do_not_trigger_global_actions(self):
+        self.run_scenario("no_global_gestures")
+
+    def test_coordinate_rotation_and_bounds(self):
+        self.run_scenario("xy")
+
+    def test_controls_in_all_sixteen_layouts(self):
+        self.run_scenario("all_layouts")
+
+    def test_drag_absolute_level_and_preserve_mute(self):
+        self.run_scenario("drag")
+
+    def test_game_slots_are_independent_and_captured(self):
+        self.run_scenario("game")
+
+    def test_cancel_on_drift_disconnect_stale_or_invalid_report(self):
+        self.run_scenario("cancel")
+
+    def test_row_confirmation_default_device_menu_and_direct_tabs(self):
+        self.run_scenario("navigate")
 
     def test_hardware_taps_are_deferred_and_repeated_reports_are_ignored(self):
         self.run_scenario("hardware_taps")

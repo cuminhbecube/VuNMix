@@ -236,3 +236,4 @@ namespace Display {
     static lv_obj_t* s_touchStatusLabel = nullptr;
     static lv_obj_t* s_touchEventLabel = nullptr;
     static lv_obj_t* s_touchRawLabel = nullptr;
+    static lv_obj_t* s_touchDot = nullptr;
