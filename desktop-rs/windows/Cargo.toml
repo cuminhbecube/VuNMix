@@ -5,14 +5,11 @@ edition.workspace = true
 
 [dependencies]
 vunmix-core.workspace = true
-serde_json.workspace = true
 anyhow.workspace = true
 log.workspace = true
 image.workspace = true
 serialport = "4.7"
 winreg = "0.55"
-sysinfo = "0.33"
-nvml-wrapper = "0.11"
 windows-core = "=0.58.0"
 windows = {version="=0.58.0",features=[
 "implement","Win32_Foundation","Win32_Devices_FunctionDiscovery","Win32_Media_Audio","Win32_Media_Audio_Endpoints",

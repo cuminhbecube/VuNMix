@@ -1,148 +1,348 @@
-use std::{sync::{mpsc::Receiver,atomic::Ordering,Arc},thread,time::{Instant,Duration},collections::VecDeque};
-use anyhow::{Result,ensure,Context};
-use chrono::{Local,Timelike};
-use vunmix_core::{wire::*,mixer::{Row,Selection},config::atomic};
-use vunmix_windows::{device::{self,Usb},host};
-use crate::{runtime::{Bus,Device,Audio},updates};
+use crate::{
+    runtime::{Audio, Bus, Device},
+    updates,
+};
+use anyhow::{ensure, Context, Result};
+use chrono::{Local, Timelike};
+use std::{
+    collections::VecDeque,
+    sync::{atomic::Ordering, mpsc::Receiver, Arc},
+    thread,
+    time::{Duration, Instant},
+};
+use vunmix_core::{
+    config::atomic,
+    mixer::{Row, Selection},
+    wire::*,
+};
+use vunmix_windows::{
+    device::{self, Usb},
+    host,
+};
 
-fn time()->Packet{let now=Local::now();Packet(TIME,vec![now.hour()as u8,now.minute()as u8,now.second()as u8])}
-fn batch(usb:&mut Usb,packets:Vec<Packet>)->Result<()>{for p in packets{usb.send(p)?}Ok(())}
-fn identity(b:&Bus)->String{
- let path=b.store.path("device_identity.json");
- let old=b.store.0.parent().unwrap().join("device_identity.json");
- let data=std::fs::read(path).or_else(|_|std::fs::read(old)).unwrap_or_default();
- serde_json::from_slice::<serde_json::Value>(&data).unwrap_or_default()["serial_number"].as_str().unwrap_or_default().to_owned()
+fn time() -> Packet {
+    let now = Local::now();
+    Packet(
+        TIME,
+        vec![now.hour() as u8, now.minute() as u8, now.second() as u8],
+    )
 }
-fn handshake(b:&Bus,usb:&mut Usb)->Result<[u32;3]>{
- let start=Instant::now();
- for _ in 0..4{
- usb.send(Packet(TEST,vec![]))?;
- let t=Instant::now();
- while t.elapsed().as_millis()<850&&!b.quit(){
- for p in usb.poll()?{if p.0==TEST{return greeting(&p.1).context("Firmware protocol mismatch")}}
- thread::sleep(Duration::from_millis(15))
- }
- }
- anyhow::bail!("No v1 handshake after {} ms",start.elapsed().as_millis())
+fn batch(usb: &mut Usb, packets: Vec<Packet>) -> Result<()> {
+    for p in packets {
+        usb.send(p)?
+    }
+    Ok(())
 }
-fn configure(b:&Bus,usb:&mut Usb,fw:[u32;3],theme:&mut Theme)->Result<()>{
- let cfg=b.get().cfg.clone();
- usb.send(Packet(SETTINGS,cfg.settings.pack(fw)))?;
- theme.sync(fw,cfg.device_theme_id);
- Ok(())
+fn identity(b: &Bus) -> String {
+    let path = b.store.path("device_identity.json");
+    let old = b.store.0.parent().unwrap().join("device_identity.json");
+    let data = std::fs::read(path)
+        .or_else(|_| std::fs::read(old))
+        .unwrap_or_default();
+    serde_json::from_slice::<serde_json::Value>(&data).unwrap_or_default()["serial_number"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
 }
-type Icons=VecDeque<(u8,Arc<Vec<u8>>)>;
-fn icons(usb:&mut Usb,rows:&[Row],s:&Selection,cache:&mut Icons,track:&vunmix_windows::media::Track)->Result<()>{
- if !matches!(s.mode,3|4){return Ok(())}
- let apps:Vec<_>=rows.iter().filter(|r|r.kind==3&&r.id!=0).collect();
- if apps.is_empty(){return Ok(())}
- for i in [s.index,(s.index+1)%apps.len(),(s.index+apps.len()-1)%apps.len()]{
- let Some(r)=apps.get(i)else{continue};
- let art=if track.app.to_lowercase().contains(&r.name.to_lowercase()){track.artwork.as_ref()}else{None};
- let Some(img)=art.or(r.image.as_ref())else{continue};
- if cache.iter().any(|(id,old)|*id==r.id&&old==img){continue}
- batch(usb,icon(r.id,img))?;
- cache.retain(|(id,_)|*id!=r.id);cache.push_back((r.id,img.clone()));if cache.len()>8{cache.pop_front();}
- }
- Ok(())
+fn handshake(b: &Bus, usb: &mut Usb) -> Result<[u32; 3]> {
+    let start = Instant::now();
+    for _ in 0..4 {
+        usb.send(Packet(TEST, vec![]))?;
+        let t = Instant::now();
+        while t.elapsed().as_millis() < 850 && !b.quit() {
+            for p in usb.poll()? {
+                if p.0 == TEST {
+                    return greeting(&p.1).context("Firmware protocol mismatch");
+                }
+            }
+            thread::sleep(Duration::from_millis(15))
+        }
+    }
+    anyhow::bail!("No v1 handshake after {} ms", start.elapsed().as_millis())
 }
-fn connected(b:&Bus,usb:&mut Usb,fw:[u32;3],rx:&Receiver<Device>)->Result<Option<updates::Image>>{
- let mut sel=Selection::begin();let mut theme=Theme::default();let mut cache=Icons::new();
- usb.send(Packet(OK,vec![]))?;thread::sleep(Duration::from_millis(20));
- configure(b,usb,fw,&mut theme)?;thread::sleep(Duration::from_millis(50));
- usb.send(time())?;
- let mut rows=b.get().rows.clone();
- batch(usb,sel.sync(&rows,None,true))?;
- let epoch=b.generation.fetch_add(1,Ordering::AcqRel)+1;
- {let mut d=b.get();d.fw=Some(fw);d.port=Some(usb.port.clone());d.link=format!("{} · connected",usb.port.name);
- if let Some(expected)=d.update.expected.take(){
- d.update.finish(if expected==[0,0,0]{"Manual image · board reconnected, check version"}else if expected==fw{"Firmware verified after restart"}else{"Version did not match after restart · verify device"})}}
- let start=Instant::now();let mut ack=0;let mut heartbeat=2000;let mut meter=0;let mut next_time=30000;let mut stats=0;let mut guard=0;
- let mut packets=Vec::new();let mut suspended=false;let mut next_icons=0;
- loop{
- if b.quit(){return Ok(None)}
- if host::ASLEEP.load(Ordering::Acquire){
- if !suspended{usb.send(Packet(SLEEP,vec![]))?;suspended=true}
- thread::sleep(Duration::from_millis(40));continue
- }
- if host::RESUME.swap(false,Ordering::AcqRel)||suspended{return Ok(None)}
- let ms=start.elapsed().as_millis() as u64;
- ensure!(ms-ack<8000,"Lost heartbeat");
- if ms>=heartbeat{usb.send(Packet(OK,vec![]))?;heartbeat=ms+2000}
- for msg in rx.try_iter().take(24){
- match msg{
- Device::Reconnect=>return Ok(None),
- Device::Settings=>configure(b,usb,fw,&mut theme)?,
- Device::Led(e,data)if fw>=[0,5,1]&&e==epoch=>usb.send(Packet(LED,data))?,
- Device::Flash(img)=>{if usb.port!=img.port{b.get().update.finish("Connected device changed");continue}return Ok(Some(img))},
- _=>()
- }
- }
- let next=b.get().rows.clone();
- let changed=next.len()!=rows.len()||next.iter().zip(&rows).any(|(a,c)|(&a.key,a.id,a.default,&a.name)!=(&c.key,c.id,c.default,&c.name));
- rows=next;
- if changed{batch(usb,sel.sync(&rows,None,false))?;next_icons=0}
- for Packet(cmd,data) in usb.poll()?{
- match cmd{
- OK=>ack=ms,
- INFO if data.len()==5=>{batch(usb,sel.sync(&rows,Some((data[0],data[1]as usize)),false))?;next_icons=0},
- ALTERNATE=>sel.alternate(&rows,&data),
- STATES if data.len()==6=>sel.states.copy_from_slice(&data),
- VOLUME|VOLUME_ALT=>{
- if let Some(a)=sel.intent(&rows,cmd,&data){b.audio.send(Audio::Apply(a,Some(epoch)))?;guard=ms+160}
- },
- CONTROL if data.len()==1=>{let _=b.media.send(data[0]);}
- THEME|EXT=>theme.ack(cmd,&data),
- _=>()
- }
- }
- if let Some(p)=theme.poll(ms){usb.send(p)?}
- if ms>=next_time{usb.send(time())?;next_time=ms+30000}
- if ms>=meter{
- if ms>=guard{batch(usb,sel.changes(&rows))?}
- if sel.mode!=5{usb.send(sel.meter(&rows))?}
- let mut d=b.get();d.mode=sel.mode;d.selected=sel.current.clone();d.second=sel.alt.clone();
- d.theme.clone_from(&theme.status);d.theme_id=theme.confirmed;meter=ms+67;
- }
- if ms>=stats{
- let (pc,t)={let d=b.get();(d.stats.clone(),d.track.clone())};
- if pc.len()==13{packets.push(Packet(STATS,pc))}
- packets.push(media(t.playing,t.pos,t.duration,&t.title,&t.artist));
- batch(usb,std::mem::take(&mut packets))?;stats=ms+1000;
- }
- if ms>=next_icons{let track=b.get().track.clone();icons(usb,&rows,&sel,&mut cache,&track)?;next_icons=ms+1000}
- thread::sleep(Duration::from_millis(10));
- }
+fn configure(b: &Bus, usb: &mut Usb, fw: [u32; 3], theme: &mut Theme) -> Result<()> {
+    let cfg = b.get().cfg.clone();
+    usb.send(Packet(SETTINGS, cfg.settings.pack(fw)))?;
+    theme.sync(fw, cfg.device_theme_id);
+    Ok(())
 }
-pub fn run(b:Bus,rx:Receiver<Device>){
- let mut serial=identity(&b);
- let mut prefer=b.get().cfg.com_port.clone();let mut deadline=None;
- while !b.quit(){
- let cfg=b.get().cfg.clone();
- if prefer!=cfg.com_port{serial.clear();prefer=cfg.com_port.clone()}
- let ports=device::ports();b.get().ports=ports.iter().map(|p|p.name.clone()).collect();
- let result=(||->Result<Option<updates::Image>>{
- let mut usb=Usb::connect(&prefer,&serial)?;
- let fw=handshake(&b,&mut usb)?;
- if !usb.port.serial.is_empty(){serial=usb.port.serial.clone()}
- let _=atomic(&b.store.path("device_identity.json"),&serde_json::json!({"serial_number":serial,"port":usb.port.name}));
- deadline=None;
- log::info!("Verified {} firmware {:?}",usb.port.name,fw);
- connected(&b,&mut usb,fw,&rx)
- })();
- b.generation.fetch_add(1,Ordering::AcqRel);
- {let mut d=b.get();d.mode=0;d.fw=None;d.port=None;d.theme_id=None;d.theme="Saved on PC · waiting for device".into();
- d.link=result.as_ref().err().map(|e|e.to_string()).unwrap_or("Reconnecting…".into());}
- if let Ok(Some(img))=result{
- let result=updates::flash(&b,img);
- if let Err(e)=result{b.get().update.finish(&format!("Flash failed · {e:#}"))}else{deadline=Some(Instant::now()+Duration::from_secs(30))}
- }
- if deadline.is_some_and(|t|Instant::now()>t){let mut d=b.get();d.update.expected=None;d.update.finish("Verification timed out · check cable and device");deadline=None}
- for _ in 0..15{
- if b.quit(){break}
- if let Ok(msg)=rx.recv_timeout(Duration::from_millis(100)){
- match msg{Device::Reconnect=>{serial.clear();break},Device::Flash(img) if img.recovery=>{match updates::flash(&b,img){Ok(())=>deadline=Some(Instant::now()+Duration::from_secs(30)),Err(e)=>b.get().update.finish(&format!("Recovery failed · {e:#}"))}break},Device::Flash(_)=>b.get().update.finish("USB link changed · reconnect before flashing"),_=>()}
- }
- }
- }
+type Icons = VecDeque<(u8, Arc<Vec<u8>>)>;
+fn icons(
+    usb: &mut Usb,
+    rows: &[Row],
+    s: &Selection,
+    cache: &mut Icons,
+    track: &vunmix_windows::media::Track,
+) -> Result<()> {
+    if !matches!(s.mode, 3 | 4) {
+        return Ok(());
+    }
+    let apps: Vec<_> = rows.iter().filter(|r| r.kind == 3 && r.id != 0).collect();
+    if apps.is_empty() {
+        return Ok(());
+    }
+    for i in [
+        s.index,
+        (s.index + 1) % apps.len(),
+        (s.index + apps.len() - 1) % apps.len(),
+    ] {
+        let Some(r) = apps.get(i) else { continue };
+        let art = if track.app.to_lowercase().contains(&r.name.to_lowercase()) {
+            track.artwork.as_ref()
+        } else {
+            None
+        };
+        let Some(img) = art.or(r.image.as_ref()) else {
+            continue;
+        };
+        if cache.iter().any(|(id, old)| *id == r.id && old == img) {
+            continue;
+        }
+        batch(usb, icon(r.id, img))?;
+        cache.retain(|(id, _)| *id != r.id);
+        cache.push_back((r.id, img.clone()));
+        if cache.len() > 8 {
+            cache.pop_front();
+        }
+    }
+    Ok(())
+}
+fn connected(
+    b: &Bus,
+    usb: &mut Usb,
+    fw: [u32; 3],
+    rx: &Receiver<Device>,
+) -> Result<Option<updates::Image>> {
+    let mut sel = Selection::begin();
+    let mut theme = Theme::default();
+    let mut cache = Icons::new();
+    usb.send(Packet(OK, vec![]))?;
+    thread::sleep(Duration::from_millis(20));
+    configure(b, usb, fw, &mut theme)?;
+    thread::sleep(Duration::from_millis(50));
+    usb.send(time())?;
+    let mut rows = b.get().rows.clone();
+    batch(usb, sel.sync(&rows, None, true))?;
+    let epoch = b.generation.fetch_add(1, Ordering::AcqRel) + 1;
+    {
+        let mut d = b.get();
+        d.fw = Some(fw);
+        d.port = Some(usb.port.clone());
+        d.link = format!("{} · connected", usb.port.name);
+        if let Some(expected) = d.update.expected.take() {
+            d.update.finish(if expected == [0, 0, 0] {
+                "Manual image · board reconnected, check version"
+            } else if expected == fw {
+                "Firmware verified after restart"
+            } else {
+                "Version did not match after restart · verify device"
+            })
+        }
+    }
+    let start = Instant::now();
+    let mut ack = 0;
+    let mut heartbeat = 2000;
+    let mut meter = 0;
+    let mut next_time = 30000;
+    let mut stats = 0;
+    let mut guard = 0;
+    let mut packets = Vec::new();
+    let mut suspended = false;
+    let mut next_icons = 0;
+    loop {
+        if b.quit() {
+            return Ok(None);
+        }
+        if host::ASLEEP.load(Ordering::Acquire) {
+            if !suspended {
+                usb.send(Packet(SLEEP, vec![]))?;
+                suspended = true
+            }
+            thread::sleep(Duration::from_millis(40));
+            continue;
+        }
+        if host::RESUME.swap(false, Ordering::AcqRel) || suspended {
+            return Ok(None);
+        }
+        let ms = start.elapsed().as_millis() as u64;
+        ensure!(ms - ack < 8000, "Lost heartbeat");
+        if ms >= heartbeat {
+            usb.send(Packet(OK, vec![]))?;
+            heartbeat = ms + 2000
+        }
+        for msg in rx.try_iter().take(24) {
+            match msg {
+                Device::Reconnect => return Ok(None),
+                Device::Settings => configure(b, usb, fw, &mut theme)?,
+                Device::Led(e, data) if fw >= [0, 5, 1] && e == epoch => {
+                    usb.send(Packet(LED, data))?
+                }
+                Device::Flash(img) => {
+                    if usb.port != img.port {
+                        b.get().update.finish("Connected device changed");
+                        continue;
+                    }
+                    return Ok(Some(img));
+                }
+                _ => (),
+            }
+        }
+        let next = b.get().rows.clone();
+        let changed = next.len() != rows.len()
+            || next.iter().zip(&rows).any(|(a, c)| {
+                (&a.key, a.id, a.default, &a.name) != (&c.key, c.id, c.default, &c.name)
+            });
+        rows = next;
+        if changed {
+            batch(usb, sel.sync(&rows, None, false))?;
+            next_icons = 0
+        }
+        for Packet(cmd, data) in usb.poll()? {
+            match cmd {
+                OK => ack = ms,
+                INFO if data.len() == 5 => {
+                    batch(
+                        usb,
+                        sel.sync(&rows, Some((data[0], data[1] as usize)), false),
+                    )?;
+                    next_icons = 0
+                }
+                ALTERNATE => sel.alternate(&rows, &data),
+                STATES if data.len() == 6 => sel.states.copy_from_slice(&data),
+                VOLUME | VOLUME_ALT => {
+                    if let Some(a) = sel.intent(&rows, cmd, &data) {
+                        b.audio.send(Audio::Apply(a, Some(epoch)))?;
+                        guard = ms + 160
+                    }
+                }
+                CONTROL if data.len() == 1 => {
+                    let _ = b.media.send(data[0]);
+                }
+                THEME | EXT => theme.ack(cmd, &data),
+                _ => (),
+            }
+        }
+        if let Some(p) = theme.poll(ms) {
+            usb.send(p)?
+        }
+        if ms >= next_time {
+            usb.send(time())?;
+            next_time = ms + 30000
+        }
+        if ms >= meter {
+            if ms >= guard {
+                batch(usb, sel.changes(&rows))?
+            }
+            if sel.mode != 5 {
+                usb.send(sel.meter(&rows))?
+            }
+            let mut d = b.get();
+            d.mode = sel.mode;
+            d.selected = sel.current.clone();
+            d.second = sel.alt.clone();
+            d.theme.clone_from(&theme.status);
+            d.theme_id = theme.confirmed;
+            meter = ms + 67;
+        }
+        if ms >= stats {
+            let (pc, t) = {
+                let d = b.get();
+                (d.stats.clone(), d.track.clone())
+            };
+            if pc.len() == 13 {
+                packets.push(Packet(STATS, pc))
+            }
+            packets.push(media(t.playing, t.pos, t.duration, &t.title, &t.artist));
+            batch(usb, std::mem::take(&mut packets))?;
+            stats = ms + 1000;
+        }
+        if ms >= next_icons {
+            let track = b.get().track.clone();
+            icons(usb, &rows, &sel, &mut cache, &track)?;
+            next_icons = ms + 1000
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+pub fn run(b: Bus, rx: Receiver<Device>) {
+    let mut serial = identity(&b);
+    let mut prefer = b.get().cfg.com_port.clone();
+    let mut deadline = None;
+    while !b.quit() {
+        let cfg = b.get().cfg.clone();
+        if prefer != cfg.com_port {
+            serial.clear();
+            prefer = cfg.com_port.clone()
+        }
+        let ports = device::ports();
+        b.get().ports = ports.iter().map(|p| p.name.clone()).collect();
+        let result = (|| -> Result<Option<updates::Image>> {
+            let mut usb = Usb::connect(&prefer, &serial)?;
+            let fw = handshake(&b, &mut usb)?;
+            if !usb.port.serial.is_empty() {
+                serial = usb.port.serial.clone()
+            }
+            let _ = atomic(
+                &b.store.path("device_identity.json"),
+                &serde_json::json!({"serial_number":serial,"port":usb.port.name}),
+            );
+            deadline = None;
+            log::info!("Verified {} firmware {:?}", usb.port.name, fw);
+            connected(&b, &mut usb, fw, &rx)
+        })();
+        b.generation.fetch_add(1, Ordering::AcqRel);
+        {
+            let mut d = b.get();
+            d.mode = 0;
+            d.fw = None;
+            d.port = None;
+            d.theme_id = None;
+            d.theme = "Saved on PC · waiting for device".into();
+            d.link = result
+                .as_ref()
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or("Reconnecting…".into());
+        }
+        if let Ok(Some(img)) = result {
+            let result = updates::flash(&b, img);
+            if let Err(e) = result {
+                b.get().update.finish(&format!("Flash failed · {e:#}"))
+            } else {
+                deadline = Some(Instant::now() + Duration::from_secs(30))
+            }
+        }
+        if deadline.is_some_and(|t| Instant::now() > t) {
+            let mut d = b.get();
+            d.update.expected = None;
+            d.update
+                .finish("Verification timed out · check cable and device");
+            deadline = None
+        }
+        for _ in 0..15 {
+            if b.quit() {
+                break;
+            }
+            if let Ok(msg) = rx.recv_timeout(Duration::from_millis(100)) {
+                match msg {
+                    Device::Reconnect => {
+                        serial.clear();
+                        break;
+                    }
+                    Device::Flash(img) if img.recovery => {
+                        match updates::flash(&b, img) {
+                            Ok(()) => deadline = Some(Instant::now() + Duration::from_secs(30)),
+                            Err(e) => b.get().update.finish(&format!("Recovery failed · {e:#}")),
+                        }
+                        break;
+                    }
+                    Device::Flash(_) => b
+                        .get()
+                        .update
+                        .finish("USB link changed · reconnect before flashing"),
+                    _ => (),
+                }
+            }
+        }
+    }
 }

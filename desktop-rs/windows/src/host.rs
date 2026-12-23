@@ -216,9 +216,22 @@ pub fn icon(path: &str) -> Vec<u8> {
     }
     rgb565(&rgb)
 }
-pub fn install(path:&std::path::Path)->Result<()>{
- use windows::Win32::UI::Shell::ShellExecuteW;
- let file=HSTRING::from(path.as_os_str());
- let result=unsafe{ShellExecuteW(None,windows::core::w!("open"),&file,None,None,SW_SHOWNORMAL)};
- ensure!(result.0 as isize>32,"Could not launch installer or user cancelled");Ok(())
+pub fn install(path: &std::path::Path) -> Result<()> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    let file = HSTRING::from(path.as_os_str());
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            windows::core::w!("open"),
+            &file,
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    ensure!(
+        result.0 as isize > 32,
+        "Could not launch installer or user cancelled"
+    );
+    Ok(())
 }

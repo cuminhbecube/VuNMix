@@ -26,7 +26,7 @@ jobs:
         with:
           workspaces: desktop-rs
           cache-on-failure: true
-      - run: cargo update
+      - run: python core/tests/generate.py --check
       - run: cargo fmt --all
       - uses: actions/upload-artifact@v4
         with:
@@ -34,6 +34,8 @@ jobs:
           path: |
             desktop-rs/Cargo.lock
             desktop-rs/**/src/*.rs
+            desktop-rs/core/tests/*.rs
+            desktop-rs/app/build.rs
             !desktop-rs/target/**
       - run: cargo check --all-targets --locked
       - name: Fetch immutable firmware test fixture
@@ -42,4 +44,8 @@ jobs:
           if ($LASTEXITCODE) { throw "Firmware reference unavailable" }
           "VUNMIX_REFERENCE=$pwd/reference.bin" | Out-File $env:GITHUB_ENV -Append
       - run: cargo test --workspace --locked
+        env:
+          VUNMIX_PREVIEWS: ${{ github.workspace }}/desktop-rs/previews
+      - run: python -m pip install pillow
+      - run: python core/tests/previews.py
       - run: cargo build --release --locked
