@@ -1,6 +1,6 @@
 pub mod audio;
-pub mod policy;
-pub mod host;
 pub mod device;
+pub mod host;
 pub mod media;
-pub const MUTEX:&str=r"Local\VuNMixDesktopSingleton";
+pub mod policy;
+pub const MUTEX: &str = r"Local\VuNMixDesktopSingleton";

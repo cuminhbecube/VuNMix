@@ -36,5 +36,10 @@ jobs:
             desktop-rs/**/src/*.rs
             !desktop-rs/target/**
       - run: cargo check --all-targets --locked
+      - name: Fetch immutable firmware test fixture
+        run: |
+          curl.exe -fsSL --retry 3 -o reference.bin https://github.com/cuminhbecube/VuNMix/releases/download/v0.5.3/VuNMix-Firmware-0.5.3.bin
+          if ($LASTEXITCODE) { throw "Firmware reference unavailable" }
+          "VUNMIX_REFERENCE=$pwd/reference.bin" | Out-File $env:GITHUB_ENV -Append
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked
