@@ -61,6 +61,20 @@ static bool RenderTheme(const ThemeUI::ViewModel& view) {
 }
 static void ClassicResult() { s_activeDeviceTheme=s_selectedDeviceTheme?255:0; }
 
+bool InputTestVisible() {
+    return !ThemeUI::Exists() && s_currentScreen==ScreenType::KEY_TEST;
+}
+
+void CalibrationScreen(const TouchCalibration::View& status) {
+    // The wizard is shared by Classic and all other themes. Do not change
+    // the selected theme or acknowledge it as visible during calibration.
+    if (!ThemeUI::Exists()) FullReset();
+    ThemeUI::ViewModel view{};
+    view.calibration=status;
+    ThemeUI::Render(s_selectedDeviceTheme ? s_selectedDeviceTheme : 1,view);
+    s_activeDeviceTheme=255;
+}
+
 void TouchMenuScreen(DisplayMode mode) {
     auto view = ThemeModel(ThemeUI::Page::Health, mode);
     view.modeMenu = true;

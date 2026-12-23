@@ -490,6 +490,7 @@ void lifecycle(const std::string &directory) {
             Input::g_RawKeyStates[0] = true;
             Display::KeyTestScreen(); refresh();
             snapshot(cycle, theme, "key-test");
+            require(Display::InputTestVisible(), "Offline test button is unreachable");
             const auto idle_pixel = framebuffer[100 * WIDTH + 170];
             Input::testFingers = 1;
             Display::KeyTestScreen(); refresh();
@@ -499,6 +500,37 @@ void lifecycle(const std::string &directory) {
             Input::g_RawKeyStates[0] = false;
             Display::KeyTestScreen(); refresh();
             require(framebuffer[100 * WIDTH + 170] == idle_pixel, "Touch marker remained after lift");
+            if (cycle==0) {
+                using namespace TouchCalibration;
+                View status{};
+                status.stage=Stage::Capture;
+                for (uint8_t step=0;step<5;++step) {
+                    status.step=step;
+                    status.hint=Hint::Ready;
+                    Display::CalibrationScreen(status); refresh();
+                    require(!Display::InputTestVisible() && Display::ActiveDeviceTheme()==255,
+                            "Calibration covered a live touch target");
+                    const Point cross=targets[step];
+                    const int pos=cross.y*WIDTH+cross.x+12;
+                    const auto color=framebuffer[pos];
+                    if (step==0 || step==4) snapshot(cycle,theme,step==0?"cal-first":"cal-center");
+                    status.hint=Hint::Lift;
+                    Display::CalibrationScreen(status); refresh();
+                    require(framebuffer[pos]!=color,"Calibration cross failed to acknowledge contact");
+                }
+                status.stage=Stage::Review;
+                status.contact=true; status.cursor={96,82};
+                Display::CalibrationScreen(status); refresh();
+                snapshot(cycle,theme,"cal-review");
+                status.stage=Stage::Restore;
+                Display::CalibrationScreen(status); refresh();
+                snapshot(cycle,theme,"cal-reset");
+                status.stage=Stage::Saved;
+                Display::CalibrationScreen(status); refresh();
+                snapshot(cycle,theme,"cal-saved");
+                Display::KeyTestScreen(); refresh();
+                require(Display::InputTestVisible() && Display::DeviceTheme()==theme, "Wizard exit lost theme");
+            }
             clock_tick += 16;
             g_Now = clock_tick;
             g_HeartbeatTimeout = g_Now + 5000;

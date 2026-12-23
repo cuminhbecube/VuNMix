@@ -418,7 +418,21 @@ namespace Input {
         InitializeTouch();
     }
 
-    void Update() {
+    static uint32_t modePressedAt=0;
+    static bool modePending=false;
+    static char calibrationKey=0;
+    static bool capturedKeys[6]={};
+    char CalibrationKey() { return calibrationKey; }
+
+    void Update(bool calibrating) {
+        calibrationKey=0;
+        if (calibrating) {
+            modePending=false;
+            holdingKey=0;
+            for (int i=0;i<6;i++) capturedKeys[i]=g_RawKeyStates[i];
+            g_ButtonEvent=none;
+            g_EncoderSteps=0;
+        }
         if (keypad.getKeys()) {
             for (int i=0; i<LIST_MAX; i++) {
                 if (keypad.key[i].stateChanged) {
@@ -439,9 +453,29 @@ namespace Input {
                         g_KeyStatesChanged = true;
                     }
 
+                    if (keyIndex>=0 && (calibrating || capturedKeys[keyIndex])) {
+                        capturedKeys[keyIndex]=g_RawKeyStates[keyIndex];
+                        if (calibrating && state==PRESSED && calibrationKey!='N')
+                            calibrationKey=k;
+                        continue;
+                    }
+                    // Defer a short M until release. Holding M must never
+                    // select a Windows default or advance the Game chooser.
+                    if (k=='M') {
+                        if (state==PRESSED) {
+                            modePressedAt=millis();
+                            modePending=!g_DisplayAsleep;
+                        } else if (state==RELEASED && modePending) {
+                            modePending=false;
+                            if (!g_DisplayAsleep) {
+                                if (uint32_t(millis()-modePressedAt)>=3000U) calibrationKey='C';
+                                else g_ButtonEvent=tap;
+                            }
+                        }
+                        continue;
+                    }
                     if (state == PRESSED) {
-                        // P = mute, M = toggle Navigate/Edit, N = next mode.
-                        if (k == 'M') g_ButtonEvent = tap;
+                        modePending=false;
                         if (k == 'N') g_ButtonEvent = hold;
                         if (k == 'P') g_ButtonEvent = doubleTap;
                         if (k == '-') g_EncoderSteps = g_EncoderSteps - 1;
@@ -462,6 +496,13 @@ namespace Input {
             }
         }
         
+        if (g_DisplayAsleep) modePending=false;
+        if (modePending && g_RawKeyStates[1] && uint32_t(millis()-modePressedAt)>=3000U) {
+            modePending=false;
+            holdingKey=0;
+            calibrationKey='C';
+        }
+
         // Continuous step generation if held
         if (holdingKey != 0 && millis() - lastHoldTime > 50) { // every 50ms
             if (holdingKey == '-') g_EncoderSteps = g_EncoderSteps - 1;

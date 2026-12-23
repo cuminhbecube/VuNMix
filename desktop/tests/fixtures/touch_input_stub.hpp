@@ -47,7 +47,14 @@ class Keypad {
 public:
     Key key[LIST_MAX];
     Keypad(char*, byte*, byte*, byte, byte) {}
-    bool getKeys() { return false; }
+    bool updated = false;
+    bool getKeys() { bool value = updated; updated = false; return value; }
+    void report(char character, KeyState state) {
+        for (auto& k : key) k.stateChanged = false;
+        key[0].stateChanged = updated = true;
+        key[0].kchar = character;
+        key[0].kstate = state;
+    }
     void setHoldTime(unsigned) {}
     void setDebounceTime(unsigned) {}
 };

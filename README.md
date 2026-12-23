@@ -14,7 +14,7 @@ Dự án lấy cảm hứng từ ý tưởng MaxMix, nhưng firmware ESP32-S3, g
 - VU Meter thời gian thực cho Output, Input, Application và Game Mixer.
 - VU Meter Input dùng capture stream riêng nên vẫn đo được mức microphone thực tế.
 - Device Health / Debug screen hiển thị kết nối, RAM, serial, lỗi CRC/protocol và trạng thái touch.
-- Cảm ứng CST816S theo vị trí trên cả 16 giao diện từ [v0.5.2](docs/release-v0.5.2.md).
+- Cảm ứng CST816S theo vị trí trên cả 16 giao diện. [Hiệu chỉnh ngay trên máy từ v0.5.3](docs/release-v0.5.3.md).
 - Tên thiết bị Input/Output dài tự chạy chữ khi đang ở màn hình thiết bị mặc định.
 - Chọn 16 giao diện LVGL 320 × 240 trong Device → Appearance của app PC.
 - Giữ nguyên 16 mặt clock gốc, độc lập với lựa chọn giao diện thiết bị.
@@ -156,7 +156,7 @@ Thiết bị dùng keypad 2 hàng x 3 cột. Mapping mặc định:
 | Phím | Ký tự nội bộ | Chức năng |
 | :--- | :---: | :--- |
 | Mute | `P` | Mute/unmute kênh hoặc thiết bị hiện tại |
-| Navigate/Edit | `M` | Chuyển giữa màn hình chọn và màn hình chỉnh |
+| Navigate/Edit | `M` | Nhấn và nhả để chuyển chọn/chỉnh. Giữ 3 giây để hiệu chỉnh cảm ứng. |
 | Next Mode | `N` | Chuyển vòng Output -> Input -> Application -> Game |
 | Vol - | `-` | Edit: giảm volume; Navigate: chọn mục trước |
 | Vol + | `+` | Edit: tăng volume; Navigate: chọn mục sau |
@@ -179,6 +179,26 @@ Từ firmware **v0.5.2**, chạm trực tiếp vào phần tử muốn điều k
 | Đồng hồ hoặc màn hình ngủ do không hoạt động | Chạm lần đầu để đánh thức, nhấc tay rồi chạm lần nữa để điều khiển. Khi PC ngủ, chờ PC hoạt động trở lại. |
 
 Cảm ứng và phím vật lý hoạt động song song. Vuốt tự do không còn tăng giảm âm lượng hay chuyển nguồn. Thao tác bắt đầu ở vùng trống không kích hoạt nút khi ngón tay đi qua.
+
+### Hiệu chỉnh cảm ứng từ v0.5.3
+
+**Giữ phím M ở giữa hàng trên trong 3 giây rồi thả.** Cách này hoạt động ngay cả khi tọa độ bị đảo hoặc chạm không đúng nút. Nếu máy đang ngủ, đánh thức trước. Khi app Windows chưa kết nối, cũng có thể chạm vào màn hình chờ rồi chọn **Calibrate** trong INPUT TEST.
+
+| Mở từ INPUT TEST | Đo bốn góc | Kiểm tra ở tâm |
+| --- | --- | --- |
+| ![Nút Calibrate](docs/touch/key-test.png) | ![Chạm dấu cộng](docs/touch/cal-first.png) | ![Điểm kiểm tra thứ năm](docs/touch/cal-center.png) |
+
+1. Dùng một ngón chạm đúng tâm dấu cộng màu cam. Giữ yên đến khi chuyển sang xanh rồi nhấc tay. Làm lần lượt ở góc trên trái, trên phải, dưới phải, dưới trái và tâm.
+2. Di ngón trên lưới **Check touch position**. Nếu chấm xanh đi theo tay thì chạm **Save** hoặc nhấn **M**. Chờ **Calibration saved**. Nếu còn lệch, chọn **Retry** hoặc nhấn **−** để đo lại.
+3. Bấm **N** để thoát mà không ghi, hoặc chọn **Cancel** trên màn kiểm tra. Máy tự thoát sau 90 giây không thao tác. Thông báo **Check failed** yêu cầu đo lại, **Save failed** cho biết chưa xác nhận được việc ghi bộ nhớ.
+
+| Kiểm tra trước khi lưu | Đã lưu | Khôi phục mặc định |
+| --- | --- | --- |
+| ![Kiểm tra vị trí](docs/touch/cal-review.png) | ![Thông báo đã lưu](docs/touch/cal-saved.png) | ![Xác nhận đặt lại](docs/touch/cal-reset.png) |
+
+Để **khôi phục mặc định**, giữ **M** 3 giây để vào hiệu chỉnh, thả phím, nhấn **P** rồi nhấn **M** để xác nhận. Bấm **N** để hủy. Chỉ cấu hình cảm ứng được đặt lại.
+
+Kết quả áp dụng ngay cho cả 16 mẫu và INPUT TEST. Máy tự nạp khi khởi động từ hai bản ghi luân phiên `touch_cal0` và `touch_cal1` trong NVS `vunmix`. Nếu bản mới lỗi, máy dùng bản hợp lệ gần nhất. Không có bản hợp lệ thì dùng chiều xoay mặc định. Xóa NVS hoặc xóa toàn bộ flash sẽ mất cấu hình.
 
 ### Test phím và cảm ứng khi chưa kết nối PC
 
@@ -454,9 +474,9 @@ Các nhóm test hiện có:
 - Thử chọn đúng input device trong VuNMix.
 - Nếu dùng USB mic, thử rút cắm lại để PortAudio/WASAPI cập nhật danh sách.
 
-### Màn hình cảm ứng bị ngược hướng
+### Cảm ứng bị lệch hoặc ngược hướng
 
-Dùng INPUT TEST để kiểm tra dấu chấm có đi theo tay hay không. Góc trên trái gần (0, 0), góc dưới phải gần (319, 239). Nếu module có hướng lắp khác, chỉnh `TOUCH_ROTATION` trong `src/Config.h` trước khi build. Giá trị mặc định 3 dùng cho cảm biến dọc và màn hình ngang, với X = Y thô và Y = 239 − X thô. Dùng 1 khi lắp ngược chiều dọc, 0 hoặc 2 cho module báo tọa độ ngang.
+Cập nhật firmware lên v0.5.3 hoặc mới hơn, giữ phím **M** trong 3 giây và làm theo phần hiệu chỉnh ở trên. Sau khi lưu, thử tắt nguồn và mở lại. Trong INPUT TEST, góc trên trái gần (0, 0), góc dưới phải gần (319, 239). Nếu máy báo TOUCH NOT FOUND, kiểm tra nguồn và đường I2C của CST816S.
 
 ### Upload firmware không thấy cổng COM
 

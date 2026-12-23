@@ -25,7 +25,7 @@ class TouchGesturesFirmwareTests(unittest.TestCase):
             (root / name).write_text('#include "' + fixture + '"\n', encoding="utf-8")
         main = (REPO / "src/main.cpp").read_text(encoding="utf-8")
         source = '#include "' + (REPO / "src/Input.cpp").as_posix() + '"\n'
-        source += '#include "' + (REPO / "src/TouchUI.h").as_posix() + '"\n'
+        source += '#include "' + (REPO / "src/ui/TouchCalibration.h").as_posix() + '"\n'
         source += r'''
 bool g_PcAsleep = false, touchMenu = false, awaitingSession = false;
 TouchUI::Pointer touchPointer;

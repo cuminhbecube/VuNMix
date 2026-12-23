@@ -46,7 +46,19 @@
             lv_label_set_text(s_titleLabel, "INPUT TEST");
             lv_obj_set_style_text_color(s_titleLabel, lv_color_hex(COL_CYAN), LV_PART_MAIN);
             lv_obj_set_style_text_font(s_titleLabel, &lv_font_montserrat_14, LV_PART_MAIN);
-            lv_obj_align(s_titleLabel, LV_ALIGN_TOP_MID, 0, 10);
+            lv_obj_align(s_titleLabel, LV_ALIGN_TOP_LEFT, 10, 12);
+            const auto& b=TouchCalibration::launchButton;
+            lv_obj_t* launch=lv_label_create(s_keyGrid);
+            lv_obj_set_style_text_font(launch, &lv_font_montserrat_14, LV_PART_MAIN);
+            lv_obj_set_style_text_color(launch, lv_color_hex(0x081819), LV_PART_MAIN);
+            lv_obj_set_style_bg_color(launch, lv_color_hex(0x68E4CF), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(launch, LV_OPA_COVER, LV_PART_MAIN);
+            lv_obj_set_style_radius(launch, 7, LV_PART_MAIN);
+            lv_obj_set_style_text_align(launch, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+            lv_obj_set_style_pad_top(launch, 10, LV_PART_MAIN);
+            lv_obj_set_size(launch,b.w,b.h);
+            lv_obj_set_pos(launch,b.x,b.y);
+            lv_label_set_text(launch,"Calibrate");
 
             s_touchStatusLabel = lv_label_create(s_keyGrid);
             lv_obj_set_style_text_font(s_touchStatusLabel, &lv_font_montserrat_14, LV_PART_MAIN);
@@ -75,10 +87,10 @@
 
         TouchUI::Point point{};
         bool contact = Input::LastTouchFingers() == 1 &&
-            TouchUI::toScreen(Input::LastTouchX(), Input::LastTouchY(), TOUCH_ROTATION, point);
+            TouchCalibration::map(Input::LastTouchX(), Input::LastTouchY(), TOUCH_ROTATION, point);
         if (contact) {
             char location[36];
-            snprintf(location, sizeof(location), "INPUT TEST   %d, %d", point.x, point.y);
+            snprintf(location, sizeof(location), "X %d    Y %d", point.x, point.y);
             lv_label_set_text(s_titleLabel, location);
             lv_obj_set_pos(s_touchDot, point.x-6, point.y-6);
             lv_obj_clear_flag(s_touchDot, LV_OBJ_FLAG_HIDDEN);
@@ -111,7 +123,7 @@
                 ready ? lv_color_hex(COL_GREEN) : lv_color_hex(0xFF3333),
                 LV_PART_MAIN
             );
-            lv_label_set_text(s_touchStatusLabel, ready ? "TOUCH READY" : "TOUCH NOT FOUND");
+            lv_label_set_text(s_touchStatusLabel, ready ? "TOUCH READY    /    Hold M 3s" : "TOUCH NOT FOUND");
         }
 
         if (s_touchEventLabel) {

@@ -22,6 +22,9 @@ Record firmware/app versions, COM port, test PC OS build, pass/fail and logs.
 | H13 | Tap each displayed mode, browse and confirm on all 16 themes | Highlight follows target and only explicit confirmation requests a Windows default | NOT RUN |
 | H14 | Tap 0/50/100, drag each fader and arc, mute A and B independently | Correct channel, stored level and Windows mute state. VU, empty areas and cross-channel motion issue no unrelated command | NOT RUN |
 | H15 | Hold across clock wake, USB disconnect and theme changes | No leaked press, volume or source change on release | NOT RUN |
+| H16 | Hold M for 3 s on a live mixer, release, calibrate using 5 targets | No audio, mode or default changes. Corrected cursor follows finger at center, corners and edges | NOT RUN |
+| H17 | Save, remove power, then reconnect with and without the PC app | Correction persists on INPUT TEST and on the live mixer after the desktop settings handshake | NOT RUN |
+| H18 | Start via Calibrate in INPUT TEST, cancel or wait 90 s. Repeat with P and M to restore defaults | Cancel and timeout preserve the last save. Confirmed reset survives power loss and preserves theme, LED and clock settings | NOT RUN |
 
 ## Collect a reproducible evidence bundle
 

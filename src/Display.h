@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Config.h"
+#include "ui/TouchCalibration.h"
 
 namespace Display {
     // Selection is independent of ClockStyle and does not touch LVGL, audio,
@@ -15,6 +16,8 @@ namespace Display {
     void TouchMenuScreen(DisplayMode mode);
     void SplashScreen();
     void KeyTestScreen();
+    bool InputTestVisible();
+    void CalibrationScreen(const TouchCalibration::View& status);
     void InfoScreen(bool touchAvailable);
     void ClockScreen(uint8_t hour, uint8_t minute, uint8_t second);
     
