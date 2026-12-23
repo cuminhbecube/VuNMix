@@ -53,7 +53,8 @@ fn run() -> anyhow::Result<()> {
     log::info!("VuNMix Desktop {}", env!("CARGO_PKG_VERSION"));
     let _power = host::Power::listen();
     let smoke = std::env::args().any(|s| s == "--smoke-test");
-    let rt = runtime::Runtime::start(store, smoke)?;
+    let offline = smoke && std::env::var_os("VUNMIX_CI_SERVICES").is_none();
+    let rt = runtime::Runtime::start(store, offline)?;
     log::info!("{}", rt.bus.report());
     ui::launch(rt, smoke)
 }

@@ -6,7 +6,7 @@ Extract the entire portable ZIP or use the per-user setup program. Keep espflash
 
 Launch VuNMix.exe normally for the control center. Closing the window minimizes to the tray. Use Exit to stop the app. Use Audio to manage profiles and routing, Clock for the 16 clock previews, Device to select appearance, and Updates for independent desktop and firmware actions. Use Save settings to commit a draft. Open logs or copy diagnostics from Settings.
 
-The first start imports config.json, profiles.json and audio_automation.json from %LOCALAPPDATA%\VuNMix into rust-v1. Legacy files remain untouched. Exit this version and open desktop 0.5.3 to roll back. Changes in the Rust copy do not propagate back.
+The first start imports config.json, profiles.json and audio_automation.json from %LOCALAPPDATA%\VuNMix into rust-preview. Legacy files remain untouched. Desktop and firmware auto-update and startup registration are disabled on first import. Enable them explicitly in Settings if needed. Exit this version and open desktop 0.5.3 to roll back. Changes in the Rust copy do not propagate back.
 
 Use firmware 0.5.3 for this version. No flash is required on an up-to-date board. Manual flashing writes only an ESP32-S3 application image at 0x10000. Never select a merged or full flash image. Keep power connected until the device reports its version. Use a spare board for validation.
 

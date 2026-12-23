@@ -141,7 +141,7 @@ fn connected(
     let mut rows = b.get().rows.clone();
     batch(usb, sel.sync(&rows, None, true))?;
     let epoch = b.generation.fetch_add(1, Ordering::AcqRel) + 1;
-    let mut selection=b.selection.fetch_add(1,Ordering::AcqRel)+1;
+    let mut selection = b.selection.fetch_add(1, Ordering::AcqRel) + 1;
     {
         let mut d = b.get();
         d.fw = Some(fw);
@@ -212,7 +212,7 @@ fn connected(
             });
         rows = next;
         if changed {
-            selection=b.selection.fetch_add(1,Ordering::AcqRel)+1;
+            selection = b.selection.fetch_add(1, Ordering::AcqRel) + 1;
             // Mirror a changed Windows default while editing an endpoint. Keep
             // the navigation cursor intact while the user is browsing.
             if sel.mode <= 2 && sel.states[sel.mode as usize] == 1 {
@@ -227,14 +227,17 @@ fn connected(
             match cmd {
                 OK => ack = ms,
                 INFO if data.len() == 5 => {
-                    selection=b.selection.fetch_add(1,Ordering::AcqRel)+1;
+                    selection = b.selection.fetch_add(1, Ordering::AcqRel) + 1;
                     batch(
                         usb,
                         sel.sync(&rows, Some((data[0], data[1] as usize)), false),
                     )?;
                     next_icons = 0
                 }
-                ALTERNATE => sel.alternate(&rows, &data),
+                ALTERNATE => {
+                    selection = b.selection.fetch_add(1, Ordering::AcqRel) + 1;
+                    sel.alternate(&rows, &data)
+                }
                 STATES if data.len() == 6 => sel.states.copy_from_slice(&data),
                 VOLUME | VOLUME_ALT => {
                     if let Some(a) = sel.intent(&rows, cmd, &data) {
@@ -317,7 +320,7 @@ pub fn run(b: Bus, rx: Receiver<Device>) {
             log::info!("Verified {} firmware {:?}", usb.port.name, fw);
             connected(&b, &mut usb, fw, &rx)
         })();
-        b.selection.fetch_add(1,Ordering::AcqRel);
+        b.selection.fetch_add(1, Ordering::AcqRel);
         b.generation.fetch_add(1, Ordering::AcqRel);
         {
             let mut d = b.get();
@@ -458,11 +461,16 @@ mod tests {
             };
             assert_eq!(
                 (key.as_str(), level, mute, epoch),
-                ("key-3", Some(81), Some(false), b.selection.load(Ordering::Acquire))
+                (
+                    "key-3",
+                    Some(81),
+                    Some(false),
+                    b.selection.load(Ordering::Acquire)
+                )
             );
             assert!(ar.try_recv().is_err());
-            b.selection.fetch_add(1,Ordering::AcqRel);
-        b.generation.fetch_add(1, Ordering::AcqRel);
+            b.selection.fetch_add(1, Ordering::AcqRel);
+            b.generation.fetch_add(1, Ordering::AcqRel);
         }
         std::fs::remove_dir_all(dir).unwrap()
     }

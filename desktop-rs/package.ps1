@@ -23,13 +23,24 @@ if (Test-Path NOTICE.txt) { Copy-Item NOTICE.txt bundle/licenses/ }
 $exe = (Resolve-Path bundle/VuNMix.exe).Path
 if ((Get-Item $exe).VersionInfo.ProductVersion -notlike '0.6.0*') {throw 'Unexpected executable version'}
 function Test-VuNMixWindow([string]$binaryPath) {
+    Remove-Item screens/*.png -ErrorAction SilentlyContinue
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $proc = Start-Process $binaryPath -ArgumentList '--smoke-test' -PassThru -WorkingDirectory $PSScriptRoot
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        Start-Sleep -Milliseconds 600
+        if (!$proc.HasExited) {
+            $metrics = "smoke-$($proc.Id).csv"
+            ./measure.ps1 -Minutes 0 -Output $metrics
+            Get-Content $metrics
+        }
+    }
     if (!$proc.WaitForExit(100000)) {
         $proc.Kill()
         throw "UI smoke test timeout"
     }
+    Write-Host "UI smoke test $binaryPath elapsed $($timer.ElapsedMilliseconds) ms for six pages"
     if ($proc.ExitCode -ne 0) { throw "UI smoke test failed with code $($proc.ExitCode)" }
-    if ((Get-ChildItem screens/*.png).Count -ne 6) { throw 'Six pages expected' }
+    if ((Get-ChildItem screens/*.png).Count -ne 8) { throw 'Expected six pages and two additional palettes' }
 }
 Test-VuNMixWindow $exe
 Compress-Archive -Path bundle/* -DestinationPath "dist/$portable" -CompressionLevel Optimal
@@ -41,7 +52,9 @@ $setup = Start-Process "dist/$installer" -ArgumentList '/VERYSILENT /SUPPRESSMSG
 if ($setup.ExitCode) {throw "Installer returned $($setup.ExitCode)"}
 $dir = "$env:LOCALAPPDATA\Programs\VuNMix-Rust"
 if ((Get-FileHash "$dir\VuNMix.exe").Hash -ne (Get-FileHash $exe).Hash) {throw "Installed executable mismatch"}
+if ($env:GITHUB_ACTIONS -eq 'true') { $env:VUNMIX_CI_SERVICES = '1' }
 Test-VuNMixWindow "$dir\VuNMix.exe"
+Remove-Item Env:VUNMIX_CI_SERVICES -ErrorAction SilentlyContinue
 $uninstaller = Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
 if ($uninstaller.ExitCode) {throw "Uninstall failed"}
 Push-Location dist

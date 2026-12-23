@@ -90,7 +90,7 @@ impl Bus {
     pub fn save(&self, cfg: Config) -> Result<()> {
         cfg.validate()?;
         let prev = self.get().cfg.clone();
-        if cfg.run_on_startup || prev.run_on_startup {
+        if cfg.run_on_startup != prev.run_on_startup {
             host::startup(cfg.run_on_startup)?
         }
         if let Err(e) = atomic(&self.store.path("config.json"), &cfg) {
@@ -135,7 +135,7 @@ pub struct Runtime {
 }
 impl Runtime {
     pub fn start(store: Store, offline: bool) -> Result<Self> {
-        let cfg = store.load("config.json", Config::default(), Config::validate)?;
+        let cfg = store.config()?;
         let profiles = store.doc("profiles.json", PROFILES, "profiles")?;
         let rules = store.doc("audio_automation.json", RULES, "routing_rules")?;
         let (audio, ar) = mpsc::channel();

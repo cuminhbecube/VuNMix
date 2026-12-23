@@ -195,6 +195,8 @@ impl Selection {
         if self.mode != 4 || b.len() != 32 {
             return;
         }
+        self.alt = None;
+        self.slots[1] = (0, String::new());
         if let Some(r) = rows.iter().find(|r| {
             r.kind == 3 && r.id != 0 && r.id == b[30] & 127 && r.session()[..30] == b[..30]
         }) {

@@ -407,19 +407,21 @@ fn pinned_image() {
     }
 }
 #[test]
-fn separate_desktop_and_firmware_versions(){
- let make=|name:&str|{
- let url=format!("{BASE}v0.6.0/");
- serde_json::json!({"draft":false,"prerelease":false,"tag_name":"v0.6.0","assets":[
+fn separate_desktop_and_firmware_versions() {
+    let make = |name: &str| {
+        let url = format!("{BASE}v0.6.0/");
+        serde_json::json!({"draft":false,"prerelease":false,"tag_name":"v0.6.0","assets":[
  {"name":name,"browser_download_url":format!("{url}{name}")},
  {"name":"SHA256SUMS.txt","browser_download_url":format!("{url}SHA256SUMS.txt")}]})
- };
- let mut release=make("VuNMix-Windows-Setup-0.6.0.exe");
- assert!(Asset::parse(&release,true).is_some());
- assert!(Asset::parse(&release,false).is_none());
- release["prerelease"]=true.into();assert!(Asset::parse(&release,true).is_none());
- release["prerelease"]=false.into();release["assets"][0]["browser_download_url"]="https://other.invalid/artifact".into();
- assert!(Asset::parse(&release,true).is_none());
- assert!(Asset::parse(&make("VuNMix-Firmware-0.5.3.bin"),false).is_none());
- assert_eq!(version(FIRMWARE),Some([0,5,3]));
+    };
+    let mut release = make("VuNMix-Windows-Setup-0.6.0.exe");
+    assert!(Asset::parse(&release, true).is_some());
+    assert!(Asset::parse(&release, false).is_none());
+    release["prerelease"] = true.into();
+    assert!(Asset::parse(&release, true).is_none());
+    release["prerelease"] = false.into();
+    release["assets"][0]["browser_download_url"] = "https://other.invalid/artifact".into();
+    assert!(Asset::parse(&release, true).is_none());
+    assert!(Asset::parse(&make("VuNMix-Firmware-0.5.3.bin"), false).is_none());
+    assert_eq!(version(FIRMWARE), Some([0, 5, 3]));
 }

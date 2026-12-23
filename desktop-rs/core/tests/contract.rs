@@ -152,6 +152,8 @@ fn game_a_b_independent() {
         Some(Action::Level("4".into(), Some(77), Some(false)))
     );
     assert!(s.intent(&r, 10, &[4, 81]).is_none());
+    s.alternate(&r, &[0; 32]);
+    assert!(s.intent(&r, 10, &[3, 45]).is_none());
     s.sync(&r, Some((1, 0)), false);
     assert!(s.intent(&r, 10, &[3, 52]).is_none());
 }
@@ -220,21 +222,24 @@ fn db_curve() {
 #[test]
 fn config_migration_idempotent() {
     let base = std::env::temp_dir().join(format!("migration-{}", std::process::id()));
-    let store = Store(base.join("rust-v1"));
+    let store = Store(base.join("rust-preview"));
     std::fs::create_dir_all(&store.0).unwrap();
     let legacy = base.join("config.json");
-    let data = br#"{"com_port":"COM4","favorite_apps":["Music"],"settings":{"clock_style":15}}"#;
+    let data = br#"{"run_on_startup":true,"auto_update_enabled":true,"auto_firmware_update_enabled":true,"com_port":"COM4","favorite_apps":["Music"],"settings":{"clock_style":15}}"#;
     std::fs::write(&legacy, data).unwrap();
     let mut cfg = store
-        .load("config.json", Config::default(), Config::validate)
+        .config()
         .unwrap();
     assert_eq!(cfg.settings.clock_style, 15);
     assert_eq!(cfg.com_port, "COM4");
+    assert!(!cfg.run_on_startup && !cfg.auto_update_enabled && !cfg.auto_firmware_update_enabled);
+    assert_eq!(std::fs::read(store.path("config.json.pre-rust")).unwrap(), data);
     cfg.com_port = "COM5".into();
+    cfg.auto_update_enabled = true;
     atomic(&store.path("config.json"), &cfg).unwrap();
     assert_eq!(
         store
-            .load("config.json", Config::default(), Config::validate)
+            .config()
             .unwrap(),
         cfg
     );

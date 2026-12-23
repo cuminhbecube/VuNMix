@@ -150,18 +150,30 @@ pub struct Store(pub PathBuf);
 impl Store {
     pub fn open() -> Result<Self> {
         let dir = std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA unavailable")?;
-        let path = PathBuf::from(dir).join("VuNMix").join("rust-v1");
+        let path = PathBuf::from(dir).join("VuNMix").join("rust-preview");
         fs::create_dir_all(&path)?;
         Ok(Self(path))
     }
     pub fn path(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
-    pub fn load<T: DeserializeOwned + Serialize>(
+    pub fn config(&self) -> Result<Config> {
+        let importing = !self.path("config.json").exists();
+        self.load("config.json", Config::default(), |cfg| {
+            if importing {
+                // Keep the previous installation in control until an explicit choice.
+                cfg.run_on_startup = false;
+                cfg.auto_update_enabled = false;
+                cfg.auto_firmware_update_enabled = false;
+            }
+            cfg.validate()
+        })
+    }
+    fn load<T: DeserializeOwned + Serialize>(
         &self,
         name: &str,
         default: T,
-        check: impl Fn(&T) -> Result<()>,
+        check: impl Fn(&mut T) -> Result<()>,
     ) -> Result<T> {
         let dest = self.path(name);
         let mut src = dest.clone();
@@ -175,7 +187,7 @@ impl Store {
                 src = std::env::current_exe()?.with_file_name(name)
             }
         }
-        let obj = if src.exists() {
+        let mut obj = if src.exists() {
             let bytes = fs::read(&src).with_context(|| src.display().to_string())?;
             let obj = serde_json::from_slice::<T>(&bytes)
                 .with_context(|| format!("Invalid {}. Original unchanged", src.display()))?;
@@ -189,14 +201,14 @@ impl Store {
         } else {
             default
         };
-        check(&obj).with_context(|| name.to_owned())?;
+        check(&mut obj).with_context(|| name.to_owned())?;
         if !dest.exists() {
             atomic(&dest, &obj)?
         }
         Ok(obj)
     }
     pub fn doc(&self, name: &str, default: &str, key: &str) -> Result<Value> {
-        self.load(name, serde_json::from_str(default)?, |v: &Value| {
+        self.load(name, serde_json::from_str(default)?, |v: &mut Value| {
             ensure!(
                 v.is_object()
                     && (if key == "profiles" {

@@ -120,7 +120,9 @@ fn meter(ui: &mut Ui, row: &Row) {
 fn theme(ctx: &Context, name: &str) {
     let dark = name != "Light";
     let hc = name == "High contrast";
-    let mut style = (*ctx.style()).clone();
+    let mode = if dark { Theme::Dark } else { Theme::Light };
+    ctx.set_theme(mode);
+    let mut style = (*ctx.style_of(mode)).clone();
     let mut v = if dark {
         Visuals::dark()
     } else {
@@ -152,13 +154,15 @@ fn theme(ctx: &Context, name: &str) {
     style
         .text_styles
         .insert(TextStyle::Button, FontId::proportional(14.));
-    ctx.set_style(style);
+    ctx.set_style_of(mode, style);
 }
 struct Control {
     rt: Runtime,
     tray: Tray,
     draft: Config,
+    save_error: Option<String>,
     logo: TextureHandle,
+    app_icons: HashMap<String, TextureHandle>,
     thumbs: HashMap<(bool, usize, usize), TextureHandle>,
     page: usize,
     mode: usize,
@@ -175,6 +179,7 @@ struct Control {
     confirm: Option<Task>,
     chosen: usize,
     smoke: bool,
+    palette_shot: usize,
     frames: usize,
     shot_pending: bool,
     last_shot: Instant,
@@ -217,8 +222,10 @@ impl Control {
             rt,
             tray,
             draft: d.cfg,
+            save_error: None,
             logo,
             thumbs: HashMap::new(),
+            app_icons: HashMap::new(),
             page: 0,
             mode: 0,
             scene: 0,
@@ -234,6 +241,7 @@ impl Control {
             confirm: None,
             chosen: 0,
             smoke,
+            palette_shot: 0,
             frames: 0,
             shot_pending: false,
             last_shot: Instant::now(),
@@ -270,8 +278,18 @@ impl Control {
     }
     fn row(&mut self, ui: &mut Ui, r: &Row, tag: &str, full: bool) {
         let bus = &self.rt.bus;
-        ui.push_id(&r.key, |ui| {
+        ui.push_id((&r.key, tag), |ui| {
             ui.horizontal(|ui| {
+                if let Some(icon) = r.image.as_ref().filter(|v| v.len() == 512) {
+                    let image = self.app_icons.entry(r.key.clone()).or_insert_with(|| {
+                        let rgb: Vec<_> = icon.chunks_exact(2).flat_map(|pixel| {
+                            let c = u16::from_le_bytes([pixel[0], pixel[1]]);
+                            [((c >> 8) & 248) as u8, ((c >> 3) & 252) as u8, ((c << 3) & 248) as u8]
+                        }).collect();
+                        ui.ctx().load_texture(&r.key, ColorImage::from_rgb([16,16], &rgb), TextureOptions::LINEAR)
+                    });
+                    ui.image((image.id(), vec2(16., 16.)));
+                }
                 if !tag.is_empty() {
                     ui.colored_label(accent(ui), tag);
                 }
@@ -876,7 +894,12 @@ impl Control {
         });
         if let Some(im) = screenshot {
             let bytes: Vec<_> = im.pixels.iter().flat_map(|c| c.to_array()).collect();
-            let path = std::path::Path::new("screens").join(format!("{}.png", NAV[self.page]));
+            let file = match self.palette_shot {
+                1 => "Settings-Light",
+                2 => "Settings-Contrast",
+                _ => NAV[self.page],
+            };
+            let path = std::path::Path::new("screens").join(format!("{file}.png"));
             image::save_buffer(
                 path,
                 &bytes,
@@ -890,8 +913,15 @@ impl Control {
             self.frames = 0;
             self.last_shot = Instant::now();
             if self.page == NAV.len() {
-                self.exit = true;
-                self.page = 0
+                self.palette_shot += 1;
+                if let Some(color) = COLORS.get(self.palette_shot) {
+                    self.page -= 1;
+                    self.draft.desktop_palette = (*color).into();
+                    theme(ctx, color)
+                } else {
+                    self.exit = true;
+                    self.page = 0
+                }
             }
         }
         if self.frames >= 5 && !self.shot_pending {
@@ -912,6 +942,7 @@ impl eframe::App for Control {
             self.smoke_frame(ctx)
         }
         let d = self.rt.bus.get().clone();
+        self.app_icons.retain(|k, _| d.rows.iter().any(|r| r.key == *k));
         for id in self.tray.drain() {
             match id.as_str() {
                 "open" | "settings" | "updates" | "audio" => {
@@ -1029,7 +1060,9 @@ impl eframe::App for Control {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     let dirty = d.cfg != self.draft;
-                    let label = if dirty {
+                    let label = if let Some(error) = self.save_error.as_deref() {
+                        error
+                    } else if dirty {
                         "Unsaved changes"
                     } else if !d.notice.is_empty() {
                         d.notice.as_str()
@@ -1043,15 +1076,17 @@ impl eframe::App for Control {
                     .on_hover_text(label);
                     if ui.add_enabled(dirty, Button::new("Discard")).clicked() {
                         self.draft = d.cfg.clone();
+                        self.save_error = None;
                         theme(ctx, &self.draft.desktop_palette);
                         self.preview_off()
                     }
                     ui.add_enabled_ui(!d.update.busy, |ui| {
                         if action(ui, "Save settings") {
                             self.preview_off();
-                            if let Err(e) = self.rt.bus.save(self.draft.clone()) {
-                                self.rt.bus.note(e.to_string())
-                            }
+                            self.save_error = self.rt.bus.save(self.draft.clone()).err().map(|e| {
+                                log::error!("Save failed {e:#}");
+                                format!("Save failed · {e:#}")
+                            });
                         }
                     });
                 });
