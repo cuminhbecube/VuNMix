@@ -26,11 +26,15 @@ jobs:
         with:
           workspaces: desktop-rs
           cache-on-failure: true
-      - run: cargo generate-lockfile
+      - run: cargo update
+      - run: cargo fmt --all
       - uses: actions/upload-artifact@v4
         with:
           name: rust-dependencies
-          path: desktop-rs/Cargo.lock
+          path: |
+            desktop-rs/Cargo.lock
+            desktop-rs/**/src/*.rs
+            !desktop-rs/target/**
       - run: cargo check --all-targets --locked
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked
