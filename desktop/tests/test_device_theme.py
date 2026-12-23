@@ -37,6 +37,17 @@ class ThemeProtocolAndConfigTests(unittest.TestCase):
             self.assertEqual(config.device_settings.clock_style, 15)
             self.assertEqual(config.device_settings.led_brightness, 73)
 
+    def test_palette_is_a_separate_pc_preference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "config.json")
+            for palette in ("Light", "High contrast", "Graphite"):
+                config = AppConfig(device_theme_id=15, desktop_palette=palette)
+                config.save(path)
+                loaded = AppConfig.load(path)
+                self.assertEqual((loaded.desktop_palette, loaded.device_theme_id), (palette, 15))
+                self.assertEqual(loaded.device_settings.pack(), DeviceSettings().pack())
+        self.assertEqual(AppConfig._from_dict({"desktop_palette": {}}).desktop_palette, "Graphite")
+
     def test_all_themes_persist_separately_and_never_change_clock_wire_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
             path = str(Path(directory) / 'config.json')

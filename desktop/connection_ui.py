@@ -8,7 +8,7 @@ import logging
 
 from build_info import APP_VERSION
 from gui import SettingsDialog, TrayApp, create_tray_icon
-from fluent_theme import INPUT, CARD_HOVER, TEXT, ACCENT, MUTED
+import fluent_theme as style
 from media_service import (
     MEDIA_ACTION_NEXT,
     MEDIA_ACTION_PLAY_PAUSE,
@@ -52,9 +52,9 @@ class ConnectionSettingsDialog(SettingsDialog):
 
         self.btn_toggle_conn.configure(
             text=text,
-            fg_color=INPUT,
-            hover_color=CARD_HOVER,
-            text_color=MUTED if firmware_busy else TEXT if connected else ACCENT,
+            fg_color=style.INPUT,
+            hover_color=style.CARD_HOVER,
+            text_color=style.MUTED if firmware_busy else style.TEXT if connected else style.ACCENT,
             state="disabled" if self.controller.firmware_updating else "normal",
         )
 

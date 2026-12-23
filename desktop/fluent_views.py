@@ -15,10 +15,8 @@ import customtkinter as ctk
 from PIL import Image, ImageDraw
 
 from build_info import APP_VERSION
-from fluent_theme import (ACCENT, ACCENT_HOVER, BG, BORDER, CARD, CARD_HOVER,
-                          INPUT, MUTED, ONLINE, SURFACE, TEXT, FONT_FAMILY,
-                          SECTIONS, SIDEBAR_WIDTH, SIDEBAR_COLLAPSED_WIDTH,
-                          audio_percentage)
+import fluent_theme as style
+from fluent_theme import FONT_FAMILY, SECTIONS, SIDEBAR_WIDTH, SIDEBAR_COLLAPSED_WIDTH, audio_percentage
 from fluent_audio import AudioIntent
 from protocol import CLOCK_STYLE_NAMES, DisplayMode
 from update_center import describe_device_update
@@ -27,8 +25,9 @@ from device_theme_ui import DeviceThemeViewsMixin
 log = logging.getLogger(__name__)
 
 
-def _navigation_icon(name, color=MUTED):
+def _navigation_icon(name, color=None):
     """Small, consistent line icons, independent of installed symbol fonts."""
+    color = color or style.MUTED
     scale = 3
     canvas = Image.new("RGBA", (24 * scale, 24 * scale))
     draw = ImageDraw.Draw(canvas)
@@ -85,17 +84,17 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
 
     @staticmethod
     def _fluent_card(parent):
-        return ctk.CTkFrame(parent, fg_color=CARD, corner_radius=6,
+        return ctk.CTkFrame(parent, fg_color=style.CARD, corner_radius=6,
                             border_width=0)
 
     @staticmethod
     def _fluent_header(parent, heading, caption=None):
-        ctk.CTkLabel(parent, text=heading, text_color=TEXT, anchor="w",
+        ctk.CTkLabel(parent, text=heading, text_color=style.TEXT, anchor="w",
                      height=30,
                      font=ctk.CTkFont(family=FONT_FAMILY, size=22, weight="bold")
                      ).pack(fill="x", padx=16, pady=(10, 0 if caption else 10))
         if caption:
-            ctk.CTkLabel(parent, text=caption, text_color=MUTED, anchor="w",
+            ctk.CTkLabel(parent, text=caption, text_color=style.MUTED, anchor="w",
                          height=20, font=ctk.CTkFont(size=12)
                          ).pack(fill="x", padx=16, pady=(2, 12))
 
@@ -109,7 +108,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         if action:
             ctk.CTkButton(row, text=action, width=88, height=32,
                           fg_color="transparent", border_width=0,
-                          text_color=ACCENT, command=command
+                          text_color=style.ACCENT, command=command
                           ).pack(side="right")
         return row
 
@@ -129,9 +128,9 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
             active = name == current
             if getattr(button, "_vunmix_selected", None) != active:
                 button.configure(
-                    fg_color=CARD if active else "transparent",
-                    text_color=TEXT if active else MUTED,
-                    hover_color=CARD_HOVER,
+                    fg_color=style.CARD if active else "transparent",
+                    text_color=style.TEXT if active else style.MUTED,
+                    hover_color=style.CARD_HOVER,
                     image=self._sidebar_icons[(name, active)],
                 )
                 indicator = self._sidebar_indicators[name]
@@ -141,8 +140,19 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                     indicator.place_forget()
                 button._vunmix_selected = active
 
+    def _apply_desktop_palette(self):
+        mapping = style.apply_windows_theme(ctk, self.config.desktop_palette)
+        style.recolor_controls(ctk, self._window, mapping, tuple(self._led_color_buttons.values()))
+        for name, button in self._sidebar_buttons.items():
+            for selected in (False, True):
+                self._sidebar_icons[name, selected] = _navigation_icon(name, style.TEXT if selected else style.MUTED)
+            button.configure(image=self._sidebar_icons[name, name == self._tabs.get()])
+        self._sidebar_toggle_button.configure(image=_navigation_icon("Menu"))
+        self._device_gallery_key = None
+        self._refresh_device_theme()
+
     def _build_fluent_sidebar(self, parent):
-        sidebar = ctk.CTkFrame(parent, fg_color=BG, width=SIDEBAR_WIDTH,
+        sidebar = ctk.CTkFrame(parent, fg_color=style.BG, width=SIDEBAR_WIDTH,
                                corner_radius=0)
         sidebar.pack(side="left", fill="y", padx=(0, 10), pady=0)
         sidebar.pack_propagate(False)
@@ -152,11 +162,11 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         self._sidebar_buttons = {}
         self._sidebar_indicators = {}
         self._sidebar_icons = {
-            (name, selected): _navigation_icon(name, TEXT if selected else MUTED)
+            (name, selected): _navigation_icon(name, style.TEXT if selected else style.MUTED)
             for name in SECTIONS for selected in (False, True)
         }
         self._sidebar_workspace_label = ctk.CTkLabel(
-            sidebar, text="CONTROL CENTER", anchor="w", text_color=MUTED,
+            sidebar, text="CONTROL CENTER", anchor="w", text_color=style.MUTED,
             height=22, font=ctk.CTkFont(size=12),
         )
         self._sidebar_workspace_label.pack(fill="x", padx=14, pady=(14, 12))
@@ -168,20 +178,20 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                 row, text=name, width=SIDEBAR_WIDTH - 12, height=38,
                 image=self._sidebar_icons[(name, False)], compound="left",
                 corner_radius=5, border_width=0, anchor="w", fg_color="transparent",
-                text_color=MUTED, hover_color=CARD_HOVER,
+                text_color=style.MUTED, hover_color=style.CARD_HOVER,
                 font=ctk.CTkFont(size=13), border_spacing=8,
                 command=lambda page=name: self._fluent_navigate(page),
             )
             button.pack(fill="both", expand=True, padx=4, pady=1)
             self._sidebar_buttons[name] = button
             self._sidebar_indicators[name] = ctk.CTkFrame(
-                row, width=3, height=18, corner_radius=2, fg_color=ACCENT,
+                row, width=3, height=18, corner_radius=2, fg_color=style.ACCENT,
             )
         self._sidebar_toggle_button = ctk.CTkButton(
             sidebar, text="Collapse menu", fg_color="transparent",
             image=_navigation_icon("Menu"), compound="left", anchor="w",
             border_width=0, border_spacing=6,
-            text_color=MUTED, hover_color=CARD_HOVER,
+            text_color=style.MUTED, hover_color=style.CARD_HOVER,
             height=36, command=self._toggle_fluent_sidebar,
         )
         self._sidebar_toggle_button.pack(side="bottom", fill="x", padx=8, pady=12)
@@ -263,10 +273,10 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
             summaries.grid_columnconfigure(column, weight=1, uniform="status")
             item = ctk.CTkFrame(summaries, fg_color="transparent")
             item.grid(row=0, column=column, sticky="nsew", padx=12, pady=6)
-            ctk.CTkLabel(item, text=label, text_color=MUTED, height=18,
+            ctk.CTkLabel(item, text=label, text_color=style.MUTED, height=18,
                          anchor="w", font=ctk.CTkFont(size=12)
                          ).pack(fill="x")
-            ctk.CTkLabel(item, textvariable=variable, text_color=TEXT,
+            ctk.CTkLabel(item, textvariable=variable, text_color=style.TEXT,
                          height=22, anchor="w", font=ctk.CTkFont(size=13)
                          ).pack(fill="x")
 
@@ -291,7 +301,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         self._overview_clock_image_label.pack(padx=16, pady=(2, 4))
         self._overview_clock_caption = tk.StringVar(value="Neon Digital")
         ctk.CTkLabel(clock, textvariable=self._overview_clock_caption,
-                     text_color=MUTED, height=20, font=ctk.CTkFont(size=12)
+                     text_color=style.MUTED, height=20, font=ctk.CTkFont(size=12)
                      ).pack(fill="x", padx=12)
         ctk.CTkButton(clock, text="Choose a clock", height=32,
                       command=lambda: self._fluent_navigate("Clock")
@@ -322,7 +332,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                                             self._overview_profile)):
             strip.grid_columnconfigure(column, weight=1, uniform="integration")
             ctk.CTkLabel(strip, textvariable=variable, anchor="w", height=18,
-                         text_color=MUTED, font=ctk.CTkFont(size=12)
+                         text_color=style.MUTED, font=ctk.CTkFont(size=12)
                          ).grid(row=0, column=column, sticky="ew", padx=(0, 8))
 
     def build_fluent_audio(self, parent):
@@ -354,7 +364,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         self._audio_source_var = tk.StringVar(value="Output")
         selector = ctk.CTkFrame(self._audio_mixer_page, fg_color="transparent")
         selector.pack(fill="x", pady=(0, 8))
-        ctk.CTkLabel(selector, text="Source", text_color=MUTED, height=32,
+        ctk.CTkLabel(selector, text="Source", text_color=style.MUTED, height=32,
                      font=ctk.CTkFont(size=13)
                      ).pack(side="left", padx=(0, 12))
         self._audio_mode_menu = ctk.CTkOptionMenu(
@@ -363,7 +373,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
             command=self._fluent_audio_source_changed,
         )
         self._audio_mode_menu.pack(side="left")
-        ctk.CTkLabel(selector, text="Windows audio", text_color=MUTED,
+        ctk.CTkLabel(selector, text="Windows audio", text_color=style.MUTED,
                      height=32, font=ctk.CTkFont(size=12)
                      ).pack(side="right")
 
@@ -372,7 +382,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         pager.pack(side="bottom", fill="x", pady=(8, 0))
         self._audio_page_label = tk.StringVar(value="Page 1 of 1")
         ctk.CTkLabel(pager, textvariable=self._audio_page_label, height=32,
-                     text_color=MUTED, font=ctk.CTkFont(size=12)
+                     text_color=style.MUTED, font=ctk.CTkFont(size=12)
                      ).pack(side="left")
         self._audio_next_button = ctk.CTkButton(
             pager, text="Next", width=80, height=32,
@@ -471,7 +481,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                     self._fluent_set_automation(attr, bool(var.get())),
             ).pack(side="left", padx=(0, 12))
             ctk.CTkLabel(row, text=caption, anchor="w", height=32,
-                         text_color=MUTED, font=ctk.CTkFont(size=12)
+                         text_color=style.MUTED, font=ctk.CTkFont(size=12)
                          ).pack(side="left", fill="x", expand=True)
 
         media = self._fluent_card(media_parent or parent)
@@ -479,7 +489,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         self._fluent_section_title(media, "Media playback")
         self._audio_media_status = tk.StringVar(value="No media playing")
         ctk.CTkLabel(media, textvariable=self._audio_media_status,
-                     text_color=MUTED, anchor="w", height=22,
+                     text_color=style.MUTED, anchor="w", height=22,
                      font=ctk.CTkFont(size=12)
                      ).pack(fill="x", padx=12, pady=(0, 6))
         row = ctk.CTkFrame(media, fg_color="transparent")
@@ -503,7 +513,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         self._fluent_section_title(obs_panel, "OBS Studio")
         self._audio_obs_status = tk.StringVar(value="OBS is disconnected")
         ctk.CTkLabel(obs_panel, textvariable=self._audio_obs_status,
-                     text_color=MUTED, anchor="w", height=22,
+                     text_color=style.MUTED, anchor="w", height=22,
                      font=ctk.CTkFont(size=12)
                      ).pack(fill="x", padx=12, pady=(0, 8))
         self._obs_action_buttons = []
@@ -588,7 +598,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         self._fluent_header(parent, "Updates")
         self._update_center_var = tk.StringVar(value="Checking device compatibility…")
         ctk.CTkLabel(
-            parent, textvariable=self._update_center_var, text_color=MUTED,
+            parent, textvariable=self._update_center_var, text_color=style.MUTED,
             anchor="w", height=22, font=ctk.CTkFont(size=12), wraplength=620,
         ).pack(fill="x", padx=16, pady=(0, 12))
         cols = ctk.CTkFrame(parent, fg_color="transparent")
@@ -604,13 +614,13 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         self._updates_device_status = tk.StringVar(value="ESP32-S3 · Disconnected")
         ctk.CTkLabel(
             self._updates_right, textvariable=self._updates_device_status,
-            text_color=TEXT, anchor="w", justify="left", height=38,
+            text_color=style.TEXT, anchor="w", justify="left", height=38,
             font=ctk.CTkFont(size=12), wraplength=225,
         ).pack(fill="x", padx=12, pady=(0, 8))
         self._updates_health = tk.StringVar(value="Waiting for app metrics")
         ctk.CTkLabel(
             self._updates_right, textvariable=self._updates_health,
-            text_color=MUTED, anchor="w", justify="left", height=34,
+            text_color=style.MUTED, anchor="w", justify="left", height=34,
             wraplength=225, font=ctk.CTkFont(size=12),
         ).pack(fill="x", padx=12)
         self._updates_gallery_area = ctk.CTkFrame(parent, fg_color="transparent")
@@ -620,7 +630,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         row = ctk.CTkFrame(self._updates_gallery_area, fg_color="transparent")
         row.pack(fill="x")
         ctk.CTkLabel(
-            row, text="16 clock styles for your device", text_color=MUTED,
+            row, text="16 clock styles for your device", text_color=style.MUTED,
             height=32, font=ctk.CTkFont(size=12),
         ).pack(side="left")
         ctk.CTkButton(
@@ -651,7 +661,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                      width=58, height=34, justify="center"
                      ).pack(side="left", pady=8)
         ctk.CTkLabel(settings, text="min of inactivity   ·   0 disables standby",
-                     text_color=MUTED, height=34, font=ctk.CTkFont(size=12)
+                     text_color=style.MUTED, height=34, font=ctk.CTkFont(size=12)
                      ).pack(side="left", padx=10, pady=8)
 
         content = ctk.CTkFrame(parent, fg_color="transparent")
@@ -661,7 +671,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         if include_preview:
             selected = self._fluent_card(content)
             selected.grid(row=0, column=0, sticky="new", padx=(0, 16))
-            ctk.CTkLabel(selected, text="Selected style", text_color=ACCENT,
+            ctk.CTkLabel(selected, text="Selected style", text_color=style.ACCENT,
                          anchor="w", height=20, font=ctk.CTkFont(size=12)
                          ).pack(fill="x", padx=12, pady=(10, 0))
             ctk.CTkLabel(selected, textvariable=self._clock_preview_var,
@@ -673,14 +683,14 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
             )
             self._clock_selected_image_label.pack(padx=12)
             ctk.CTkLabel(selected, text="Preview uses your PC time.",
-                         height=20, text_color=MUTED, font=ctk.CTkFont(size=12)
+                         height=20, text_color=style.MUTED, font=ctk.CTkFont(size=12)
                          ).pack(fill="x", padx=12, pady=(8, 12))
 
         gallery = ctk.CTkFrame(content, fg_color="transparent")
         gallery.grid(row=0, column=1 if include_preview else 0, sticky="new")
         self._clock_gallery_range = tk.StringVar(value="Styles 1–8 of 16")
         ctk.CTkLabel(gallery, textvariable=self._clock_gallery_range,
-                     anchor="w", height=24, text_color=MUTED,
+                     anchor="w", height=24, text_color=style.MUTED,
                      font=ctk.CTkFont(size=12)
                      ).pack(fill="x", pady=(0, 8))
         self._clock_gallery_grid = ctk.CTkFrame(gallery, fg_color="transparent")
@@ -690,21 +700,21 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                 column, weight=1, uniform="clocks")
         for index, name in enumerate(CLOCK_STYLE_NAMES):
             tile = ctk.CTkFrame(
-                self._clock_gallery_grid, fg_color=CARD,
-                corner_radius=5, border_width=2, border_color=CARD,
+                self._clock_gallery_grid, fg_color=style.CARD,
+                corner_radius=5, border_width=2, border_color=style.CARD,
             )
             self._clock_tiles[index] = tile
             image = self._clock_thumbnail(index, self._clock_thumbnail_size)
             button = ctk.CTkButton(
                 tile, text="", image=image, width=92, height=71,
                 border_width=0, border_spacing=0, corner_radius=0,
-                fg_color="#000000", hover_color=INPUT,
+                fg_color="#000000", hover_color=style.INPUT,
                 command=lambda i=index: self._fluent_choose_clock(i),
             )
             button.pack(fill="x", padx=6, pady=(6, 0))
             self._clock_gallery_buttons[index] = button
             label = ctk.CTkLabel(
-                tile, text=name, text_color=MUTED, height=28,
+                tile, text=name, text_color=style.MUTED, height=28,
                 font=ctk.CTkFont(size=12), wraplength=90,
             )
             label.pack(fill="x", padx=4, pady=(0, 2))
@@ -720,7 +730,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
             command=lambda: self._show_clock_gallery_page(self._clock_gallery_page - 1),
         )
         self._clock_previous_button.pack(side="left")
-        ctk.CTkLabel(pager, textvariable=self._clock_page_var, text_color=MUTED,
+        ctk.CTkLabel(pager, textvariable=self._clock_page_var, text_color=style.MUTED,
                      height=32, font=ctk.CTkFont(size=12)
                      ).pack(side="left", expand=True)
         self._clock_next_button = ctk.CTkButton(
@@ -817,9 +827,9 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
         self._show_clock_gallery_page(index // self._clock_gallery_page_size)
         for tile_index, tile in self._clock_tiles.items():
             active = tile_index == index
-            tile.configure(border_color=ACCENT if active else CARD)
+            tile.configure(border_color=style.ACCENT if active else style.CARD)
             self._clock_tile_labels[tile_index].configure(
-                text_color=ACCENT if active else MUTED)
+                text_color=style.ACCENT if active else style.MUTED)
         self._refresh_clock_images(force=True)
 
     def _refresh_clock_images(self, *, force=False):
@@ -922,7 +932,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
     def build_fluent_updates_settings(self):
         panel = ctk.CTkFrame(self._updates_right, fg_color="transparent")
         panel.pack(fill="x", padx=12, pady=(12, 12))
-        ctk.CTkLabel(panel, text="Automatic updates", text_color=TEXT,
+        ctk.CTkLabel(panel, text="Automatic updates", text_color=style.TEXT,
                      height=24, anchor="w", font=ctk.CTkFont(size=13, weight="bold")
                      ).pack(fill="x", pady=(0, 6))
         for label, variable in (
@@ -1003,14 +1013,14 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                 preferred = next((entry for entry in indexed if entry[1].is_default), None)
                 items = [preferred] if preferred else indexed[:count]
             if not items:
-                empty = ctk.CTkFrame(host, fg_color="transparent" if compact else CARD,
+                empty = ctk.CTkFrame(host, fg_color="transparent" if compact else style.CARD,
                                      corner_radius=6)
                 empty.pack(fill="x", pady=(0, 6))
                 if compact:
-                    ctk.CTkLabel(empty, text=heading, text_color=MUTED,
+                    ctk.CTkLabel(empty, text=heading, text_color=style.MUTED,
                                  anchor="w", height=20, font=ctk.CTkFont(size=12)
                                  ).pack(fill="x", padx=8, pady=(4, 0))
-                    ctk.CTkLabel(empty, text="No active audio", text_color=TEXT,
+                    ctk.CTkLabel(empty, text="No active audio", text_color=style.TEXT,
                                  anchor="w", height=30, font=ctk.CTkFont(size=13)
                                  ).pack(fill="x", padx=8, pady=(0, 4))
                 else:
@@ -1019,16 +1029,16 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                                  ).pack(fill="x", padx=16, pady=(24, 2))
                     ctk.CTkLabel(
                         empty, text="Connect an audio device or start playback to see it here.",
-                        text_color=MUTED, height=24, font=ctk.CTkFont(size=12),
+                        text_color=style.MUTED, height=24, font=ctk.CTkFont(size=12),
                     ).pack(fill="x", padx=16, pady=(0, 24))
             for index, item in items:
-                section = ctk.CTkFrame(host, fg_color="transparent" if compact else CARD,
+                section = ctk.CTkFrame(host, fg_color="transparent" if compact else style.CARD,
                                        corner_radius=6)
                 section.pack(fill="x", pady=(0, 4))
                 heading_row = ctk.CTkFrame(section, fg_color="transparent", height=18)
                 heading_row.pack(fill="x", padx=8 if compact else 12, pady=(2, 0))
                 if compact:
-                    ctk.CTkLabel(heading_row, text=heading, text_color=MUTED,
+                    ctk.CTkLabel(heading_row, text=heading, text_color=style.MUTED,
                                  height=18, width=48, anchor="w",
                                  font=ctk.CTkFont(size=12)
                                  ).pack(side="left", padx=(0, 6))
@@ -1036,7 +1046,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                 limit = 34 if compact else 72
                 if len(name) > limit:
                     name = name[:limit - 1] + "…"
-                ctk.CTkLabel(heading_row, text=name, text_color=TEXT,
+                ctk.CTkLabel(heading_row, text=name, text_color=style.TEXT,
                              height=18,
                              font=ctk.CTkFont(size=13), anchor="w"
                              ).pack(side="left", fill="x", expand=True)
@@ -1045,7 +1055,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                 controls.pack(fill="x", padx=8 if compact else 12, pady=(0, 2))
                 if not compact and mode in (DisplayMode.MODE_OUTPUT, DisplayMode.MODE_INPUT):
                     if item.is_default:
-                        ctk.CTkLabel(controls, text="Default", text_color=MUTED,
+                        ctk.CTkLabel(controls, text="Default", text_color=style.MUTED,
                                      width=100, height=32, anchor="w",
                                      font=ctk.CTkFont(size=12)
                                      ).pack(side="left", padx=(0, 12))
@@ -1059,7 +1069,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                 mute = ctk.CTkButton(
                     controls, text="Unmute" if item.is_muted else "Mute",
                     width=68, height=32,
-                    text_color=ACCENT if item.is_muted else TEXT,
+                    text_color=style.ACCENT if item.is_muted else style.TEXT,
                     command=lambda m=mode, idx=index, target=item:
                         self._audio_dispatcher.submit(
                             AudioIntent("mute", int(m), idx, target,
@@ -1067,7 +1077,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
                 )
                 mute.pack(side="right", padx=(8, 0))
                 amount = ctk.CTkLabel(
-                    controls, text=f"{audio_percentage(item.volume)}%", text_color=MUTED,
+                    controls, text=f"{audio_percentage(item.volume)}%", text_color=style.MUTED,
                     width=42, height=32, font=ctk.CTkFont(size=12),
                 )
                 amount.pack(side="right", padx=(8, 0))
@@ -1094,7 +1104,7 @@ class FluentViewsMixin(DeviceThemeViewsMixin):
             "Connected" if connected else "Disconnected")
         self._header_status_var.set("Connected" if connected else "Disconnected")
         if hasattr(self, "_header_status_label"):
-            self._header_status_label.configure(text_color=ONLINE if connected else MUTED)
+            self._header_status_label.configure(text_color=style.ONLINE if connected else style.MUTED)
         self._fluent_highlight_nav()
         self._overview_firmware_var.set(firmware if connected else "Not connected")
         clock_name = self._clock_style_var.get()

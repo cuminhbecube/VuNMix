@@ -37,14 +37,28 @@ SIDEBAR_WIDTH = 176
 SIDEBAR_COLLAPSED_WIDTH = 56
 
 
-def apply_windows_theme(ctk):
+_COLOR_KEYS = ("BG", "SURFACE", "CARD", "CARD_HOVER", "INPUT", "SUBTLE", "BORDER",
+               "ACCENT", "ACCENT_HOVER", "ACCENT_TEXT", "TEXT", "MUTED", "DISABLED", "ONLINE", "DANGER")
+DESKTOP_PALETTES = {
+    "Graphite": tuple(globals()[key] for key in _COLOR_KEYS),
+    "Light": ("#F3F5F8", "#FAFBFD", "#FFFFFF", "#E2EBF5", "#EAF0F6", "#E0E7EF", "#B0BECC",
+              "#005D9D", "#004C83", "#FCFDFF", "#182536", "#465A71", "#68788D", "#15633B", "#B32331"),
+    "High contrast": ("#000000", "#060606", "#111111", "#263448", "#191919", "#0C0C0C", "#DFE6EF",
+                      "#FFF261", "#FFFFAA", "#080800", "#FFFFFF", "#E8F6FF", "#B5B5B5", "#78FF94", "#FF939B"),
+}
+
+
+def apply_windows_theme(ctk, name="Graphite"):
     """Apply the palette to every CTk control before creating any widgets.
 
     Accept the toolkit as an argument so geometry/token tests stay independent
     of Tk, a display server and native Windows services. Button fills are
     deliberately neutral; callers opt into accent for the primary action.
     """
-    ctk.set_appearance_mode("dark")
+    values = DESKTOP_PALETTES.get(name, DESKTOP_PALETTES["Graphite"])
+    previous = [globals()[key] for key in _COLOR_KEYS]
+    globals().update(zip(_COLOR_KEYS, values))
+    ctk.set_appearance_mode("light" if name == "Light" else "dark")
     palette = {
         "CTk": {"fg_color": BG},
         "CTkToplevel": {"fg_color": BG},
@@ -97,6 +111,37 @@ def apply_windows_theme(ctk):
     }
     for widget, values in palette.items():
         ctk.ThemeManager.theme.setdefault(widget, {}).update(values)
+    return dict(zip(previous, (globals()[key] for key in _COLOR_KEYS)))
+
+
+def recolor_controls(ctk, window, mapping, excluded=()):
+    """Update existing themed controls on the Tk thread, preserving LED swatches and images."""
+    fields = ("fg_color", "bg_color", "text_color", "hover_color", "border_color",
+              "text_color_disabled", "progress_color", "button_color", "button_hover_color",
+              "checkmark_color", "placeholder_text_color", "selected_color", "unselected_color",
+              "selected_hover_color", "unselected_hover_color", "dropdown_fg_color",
+              "dropdown_hover_color", "dropdown_text_color")
+    def visit(widget):
+        if widget in excluded:
+            return
+        if widget is window or isinstance(widget, ctk.CTkBaseClass):
+            changes = {}
+            for key in fields:
+                if not hasattr(widget, "_" + key):
+                    continue
+                value = getattr(widget, "_" + key)
+                if isinstance(value, str) and value in mapping:
+                    changes[key] = mapping[value]
+            if changes:
+                # Some composite controls implement a narrower configure API.
+                for key, value in changes.items():
+                    try:
+                        widget.configure(**{key: value})
+                    except (ValueError, AttributeError):
+                        continue
+        for child in widget.winfo_children():
+            visit(child)
+    visit(window)
 
 
 @dataclass(frozen=True)

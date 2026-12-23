@@ -32,7 +32,9 @@ def _actual_class(filename, class_name, methods, *, base=None, **extra):
         body=[method for method in original.body
               if isinstance(method, ast.FunctionDef) and method.name in methods],
     )
+    import fluent_theme as style
     namespace = dict(
+        style=style,
         Base=base, math=math, threading=threading, time=time, queue=queue,
         log=logging.getLogger("settings-state-test"), tk=SimpleNamespace(TclError=RuntimeError),
         messagebox=mock.Mock(), set_run_on_startup=mock.Mock(), APP_VERSION="0.4.32",

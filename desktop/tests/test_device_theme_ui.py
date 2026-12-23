@@ -36,9 +36,9 @@ class DeviceThemeUiTests(unittest.TestCase):
         controller.audio.set_favorite_apps = mock.Mock()
         controller.theme_sync = sync = DeviceThemeCoordinator(
             lambda request, generation: sent.append((request, generation)) or True)
-        sync.connected(7)
+        sync.connected(7, extended=True)
         query = sync.poll()
-        sync.handle_response(ThemeResponse(query.request_id, ThemeStatus.APPLIED, 5, 255).pack(), 7)
+        sync.handle_response(ThemeResponse(query.request_id, ThemeStatus.APPLIED, 5, 65535, 2).pack(), 7)
         config = AppConfig(com_port='COM7', auto_update_enabled=False)
         config.device_settings.clock_style = 15
         config.device_settings.sleep_after_seconds = 301
@@ -90,11 +90,20 @@ class DeviceThemeUiTests(unittest.TestCase):
                 for expanded in (False, True):
                     dialog._sidebar_manual_override = True
                     dialog._set_fluent_sidebar_collapsed(not expanded)
-                    for index in range(8):
+                    dialog._show_theme_gallery()
+                    show_and_check(f'{size}_gallery')
+                    dialog._turn_theme_page(1)
+                    show_and_check(f'{size}_next')
+                    self.assertEqual(len(sent), 1)
+                    for index in range(16):
                         dialog._choose_device_theme(index)
                         show_and_check(f'{size}_menu{int(expanded)}_{index}_{DEVICE_THEME_NAMES[index].replace(" ", "_")}')
                         self.assertEqual(dialog._device_theme_image_key[0], index)
                         self.assertEqual(len(sent), 1, 'Preview must not send a theme request')
+                    for scene in ('Input', 'App', 'Game', 'Health', 'Select', 'Offline'):
+                        dialog._device_theme_scene.set(scene)
+                        show_and_check(f'{size}_{scene}')
+                        self.assertEqual(dialog._device_theme_image_key[2], scene)
                     dialog._show_device_page('Lighting & standby')
                     # Appearance layout is the new responsive surface. Preserve
                     # existing lighting behavior and validate it at normal sizes.
@@ -113,12 +122,12 @@ class DeviceThemeUiTests(unittest.TestCase):
             self.assertEqual(legacy_frames, [], 'Theme-only Save must not wake the original clock')
             self.assertEqual(config.device_settings.pack(), original_settings_packet)
             self.assertEqual(config.device_settings.sleep_after_seconds, 301)
-            self.assertEqual(config.device_theme_id, 7)
+            self.assertEqual(config.device_theme_id, 15)
             self.assertEqual(sync.snapshot().confirmed_id, 5)
             request = sync.poll()
-            self.assertEqual(request.theme_id, 7)
+            self.assertEqual(request.theme_id, 15)
             show_and_check('saved_on_pc_applying')
-            sync.handle_response(ThemeResponse(request.request_id, ThemeStatus.SAVED_DEFERRED, 7, 255).pack(), 7)
+            sync.handle_response(ThemeResponse(request.request_id, ThemeStatus.SAVED_DEFERRED, 15, 65535, 2).pack(), 7)
             show_and_check('saved_on_device_deferred')
             self.assertIn('after clock or sleep', dialog._device_theme_status_var.get())
             self.assertEqual(dialog._device_theme_retry_button.cget('text'), 'Refresh')
@@ -127,6 +136,20 @@ class DeviceThemeUiTests(unittest.TestCase):
             self.assertEqual([render_clock_preview(i, now=time(10, 24, 36)).tobytes() for i in range(16)], clock_before)
             self.assertEqual(service_calls, [])
             self.assertEqual(errors, [])
+            # A palette change must leave the device and the live clock untouched.
+            dialog._fluent_navigate("Settings")
+            with mock.patch.object(config, 'save'):
+                for palette in ("Light", "High contrast", "Graphite"):
+                    dialog._palette_var.set(palette)
+                    dialog._save_button.invoke()
+                    show_and_check(palette)
+                    self.assertEqual(config.desktop_palette, palette)
+                    import fluent_theme as style
+                    self.assertEqual(dialog._window.cget("fg_color"), style.DESKTOP_PALETTES[palette][0])
+                    self.assertEqual(dialog._save_button.cget("fg_color"), style.ACCENT)
+            self.assertEqual(errors, [])
+            self.assertEqual(legacy_frames, [])
+            self.assertEqual(config.device_settings.pack(), original_settings_packet)
             # Existing device-setting edits still use the legacy state push.
             with (mock.patch.object(config, 'save'), mock.patch('gui.threading.Thread') as state_thread):
                 dialog._brightness_var.set(127)

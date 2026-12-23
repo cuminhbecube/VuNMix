@@ -23,11 +23,8 @@ import serial.tools.list_ports
 
 from app_branding import resource_path, load_logo, create_tray_icon, apply_window_icon
 from build_info import APP_VERSION
-from fluent_theme import (
-    BG, SURFACE, CARD, BORDER, TEXT, MUTED, ONLINE, ACCENT, DANGER,
-    INPUT, CARD_HOVER, ACCENT_HOVER, ACCENT_TEXT, FONT_FAMILY,
-    SECTIONS, calculate_geometry, MINIMUM_SIZE, apply_windows_theme,
-)
+import fluent_theme as style
+from fluent_theme import FONT_FAMILY, SECTIONS, calculate_geometry, MINIMUM_SIZE, apply_windows_theme
 from ui_sections import SectionStack
 from fluent_views import FluentViewsMixin
 from fluent_audio import AudioActionDispatcher
@@ -168,11 +165,11 @@ class SettingsDialog(FluentViewsMixin):
     def _create_window(self):
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
-        apply_windows_theme(ctk)
+        apply_windows_theme(ctk, self.config.desktop_palette)
 
         # Use native Windows chrome for real minimize/resize/maximize behavior.
         # A single CTk interpreter remains alive across tray show/hide cycles.
-        self._window = ctk.CTk(fg_color=BG)
+        self._window = ctk.CTk(fg_color=style.BG)
         self._window.title(f"VuNMix · Desktop {APP_VERSION}")
         apply_window_icon(self._window)
         geometry = calculate_geometry(
@@ -191,7 +188,7 @@ class SettingsDialog(FluentViewsMixin):
         self._window.protocol("WM_DELETE_WINDOW", self._on_window_close)
 
         # Main container
-        main_frame = ctk.CTkFrame(self._window, fg_color=BG, corner_radius=0)
+        main_frame = ctk.CTkFrame(self._window, fg_color=style.BG, corner_radius=0)
         main_frame.pack(fill='both', expand=True)
 
         header = ctk.CTkFrame(main_frame, fg_color="transparent", height=60)
@@ -206,19 +203,19 @@ class SettingsDialog(FluentViewsMixin):
         )
         self._header_logo_label.pack(side="left", padx=(0, 10))
         title_lbl = ctk.CTkLabel(
-            header, text="VuNMix", text_color=TEXT,
+            header, text="VuNMix", text_color=style.TEXT,
             font=ctk.CTkFont(family=FONT_FAMILY, size=20, weight="bold"),
         )
         title_lbl.pack(side="left", padx=(0, 18))
         self._header_status_var = tk.StringVar(value="Disconnected")
         self._header_status_label = ctk.CTkLabel(
-            header, textvariable=self._header_status_var, text_color=MUTED,
+            header, textvariable=self._header_status_var, text_color=style.MUTED,
             font=ctk.CTkFont(size=12),
         )
         self._header_status_label.pack(side="left", padx=(0, 12))
         ctk.CTkLabel(
             header, text=f"v{APP_VERSION.lstrip('v')}",
-            text_color=MUTED, font=ctk.CTkFont(size=12),
+            text_color=style.MUTED, font=ctk.CTkFont(size=12),
         ).pack(side="left")
         
         self._com_var = tk.StringVar(value=self.config.com_port)
@@ -229,7 +226,7 @@ class SettingsDialog(FluentViewsMixin):
         
         self.btn_toggle_conn = ctk.CTkButton(
             header, text="Connect", command=self._toggle_connect,
-            width=104, height=32, text_color=ACCENT,
+            width=104, height=32, text_color=style.ACCENT,
         )
         self.btn_toggle_conn.pack(side='right')
         ctk.CTkOptionMenu(
@@ -244,15 +241,15 @@ class SettingsDialog(FluentViewsMixin):
         footer.pack_propagate(False)
         self._save_status_var = tk.StringVar(value="All changes saved")
         ctk.CTkLabel(
-            footer, textvariable=self._save_status_var, text_color=MUTED,
+            footer, textvariable=self._save_status_var, text_color=style.MUTED,
             font=ctk.CTkFont(size=12),
         ).pack(side="left")
         self._save_button = ctk.CTkButton(
             footer,
             text="Save settings",
             command=self._save,
-            width=140, height=32, fg_color=ACCENT, hover_color=ACCENT_HOVER,
-            text_color=ACCENT_TEXT, border_width=0,
+            width=140, height=32, fg_color=style.ACCENT, hover_color=style.ACCENT_HOVER,
+            text_color=style.ACCENT_TEXT, border_width=0,
             font=ctk.CTkFont(size=13, weight="bold"),
         )
         self._save_button.pack(side="right")
@@ -260,7 +257,7 @@ class SettingsDialog(FluentViewsMixin):
         # Persistent pages use the full body; no hidden tab header or spacer.
         shell = ctk.CTkFrame(main_frame, fg_color="transparent")
         shell.pack(fill="both", expand=True, padx=(10, 16))
-        self._tabs = SectionStack(shell, fg_color=SURFACE, corner_radius=8)
+        self._tabs = SectionStack(shell, fg_color=style.SURFACE, corner_radius=8)
         for name in SECTIONS:
             self._tabs.add(name)
         self._tabs.set("Overview")
@@ -290,19 +287,19 @@ class SettingsDialog(FluentViewsMixin):
                 font=ctk.CTkFont(size=22, weight="bold"),
             ).pack(fill="x", padx=18, pady=(14, 0))
             ctk.CTkLabel(
-                parent, text=description, anchor="w", text_color=MUTED,
+                parent, text=description, anchor="w", text_color=style.MUTED,
                 font=ctk.CTkFont(size=12),
             ).pack(fill="x", padx=18, pady=(0, 12))
-            card = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=6)
+            card = ctk.CTkFrame(parent, fg_color=style.CARD, corner_radius=6)
             card.pack(fill="x", padx=18)
             return card
 
-        device_card = ctk.CTkFrame(content, fg_color=CARD, corner_radius=6)
+        device_card = ctk.CTkFrame(content, fg_color=style.CARD, corner_radius=6)
         device_card.pack(fill="x", padx=16)
         preferences_card = form_card(preferences_content, "Settings", "Choose how VuNMix works on this PC.")
 
         def add_row(parent, label_text, widget_builder, description=""):
-            row = ctk.CTkFrame(parent, fg_color="transparent", height=56)
+            row = ctk.CTkFrame(parent, fg_color="transparent", height=49 if parent is preferences_card else 56)
             row.pack(fill='x', padx=14, pady=1)
             row.pack_propagate(False)
             labels = ctk.CTkFrame(row, fg_color="transparent")
@@ -314,7 +311,7 @@ class SettingsDialog(FluentViewsMixin):
             if description:
                 ctk.CTkLabel(
                     labels, text=description, anchor="w", height=18,
-                    text_color=MUTED, font=ctk.CTkFont(size=12),
+                    text_color=style.MUTED, font=ctk.CTkFont(size=12),
                 ).pack(anchor="w")
             widget = widget_builder(row)
             widget.pack(side='right')
@@ -390,6 +387,11 @@ class SettingsDialog(FluentViewsMixin):
         add_row(preferences_card, "Continuous scroll", lambda r: ctk.CTkSwitch(r, text="", width=40, variable=self._scroll_var, switch_width=40, switch_height=20), "Wrap around when navigating device lists")
 
         # Run on Startup
+        self._palette_var = tk.StringVar(value=self.config.desktop_palette)
+        add_row(preferences_card, "Desktop colors", lambda r: ctk.CTkOptionMenu(
+            r, variable=self._palette_var, values=list(style.DESKTOP_PALETTES), width=156, height=32),
+            "Applies on this PC when you save")
+
         self._startup_var = tk.BooleanVar(value=self.config.run_on_startup)
         add_row(preferences_card, "Run on startup", lambda r: ctk.CTkSwitch(r, text="", width=40, variable=self._startup_var, switch_width=40, switch_height=20), "Start VuNMix when you sign in to Windows")
 
@@ -415,7 +417,7 @@ class SettingsDialog(FluentViewsMixin):
         # Favorite apps
         # Favorites belong to the Audio / Profiles page; otherwise they
         # occupy the footer area even when the mixer is selected.
-        favorites_frame = ctk.CTkFrame(self._audio_profiles_page, fg_color=CARD, corner_radius=6)
+        favorites_frame = ctk.CTkFrame(self._audio_profiles_page, fg_color=style.CARD, corner_radius=6)
         favorites_frame.pack(fill='x', pady=(8, 0))
         favorites_top = ctk.CTkFrame(favorites_frame, fg_color="transparent")
         favorites_top.pack(fill='x', padx=12, pady=(10, 2))
@@ -437,12 +439,12 @@ class SettingsDialog(FluentViewsMixin):
             favorites_frame,
             textvariable=self._favorites_status_var,
             font=ctk.CTkFont(size=12),
-            text_color=MUTED,
+            text_color=style.MUTED,
             anchor="w",
         ).pack(fill='x', padx=12, pady=(0, 10))
 
         # Desktop app update
-        update_frame = ctk.CTkFrame(self._updates_left, fg_color=CARD, corner_radius=6)
+        update_frame = ctk.CTkFrame(self._updates_left, fg_color=style.CARD, corner_radius=6)
         update_frame.pack(fill='x', pady=(0, 10))
         update_top = ctk.CTkFrame(update_frame, fg_color="transparent")
         update_top.pack(fill='x', padx=12, pady=(10, 2))
@@ -464,7 +466,7 @@ class SettingsDialog(FluentViewsMixin):
             update_frame,
             textvariable=self._app_update_status_var,
             font=ctk.CTkFont(size=12),
-            text_color=MUTED,
+            text_color=style.MUTED,
             anchor="w", justify="left", height=36, wraplength=300,
         )
         update_status.pack(fill='x', padx=12, pady=(0, 8))
@@ -472,7 +474,7 @@ class SettingsDialog(FluentViewsMixin):
             wraplength=max(80, event.width)))
 
         # Firmware update
-        firmware_frame = ctk.CTkFrame(self._updates_left, fg_color=CARD, corner_radius=6)
+        firmware_frame = ctk.CTkFrame(self._updates_left, fg_color=style.CARD, corner_radius=6)
         firmware_frame.pack(fill='x', pady=(0, 10))
         firmware_top = ctk.CTkFrame(firmware_frame, fg_color="transparent")
         firmware_top.pack(fill='x', padx=12, pady=(10, 6))
@@ -503,7 +505,7 @@ class SettingsDialog(FluentViewsMixin):
         self._firmware_progress = ctk.CTkProgressBar(
             firmware_frame,
             height=4,
-            progress_color=ACCENT,
+            progress_color=style.ACCENT,
         )
         self._firmware_progress.pack(fill='x', padx=12, pady=(2, 4))
         self._firmware_progress.set(0)
@@ -512,7 +514,7 @@ class SettingsDialog(FluentViewsMixin):
             firmware_frame,
             textvariable=self._firmware_status_var,
             font=ctk.CTkFont(size=12),
-            text_color=MUTED, anchor="w", justify="left", height=36,
+            text_color=style.MUTED, anchor="w", justify="left", height=36,
             wraplength=300,
         )
         firmware_status.pack(fill="x", padx=12, pady=(0, 8))
@@ -621,8 +623,8 @@ class SettingsDialog(FluentViewsMixin):
             return
         self.btn_toggle_conn.configure(
             text="Disconnect" if self.controller._device_connected else "Connect",
-            fg_color=INPUT, hover_color=CARD_HOVER,
-            text_color=TEXT if self.controller._device_connected else ACCENT,
+            fg_color=style.INPUT, hover_color=style.CARD_HOVER,
+            text_color=style.TEXT if self.controller._device_connected else style.ACCENT,
             state="disabled" if self.controller.firmware_updating else "normal"
         )
         if hasattr(self, "btn_firmware"):
@@ -1231,6 +1233,8 @@ class SettingsDialog(FluentViewsMixin):
             self._clock_style_var, self._led_mode_var, self._scroll_var,
             self._brightness_var,
         ) + ((self._device_theme_var,) if hasattr(self, "_device_theme_var") else ())
+        if hasattr(self, "_palette_var"):
+            self._settings_vars += (self._palette_var,)
         self._saved_form_snapshot = self._settings_form_snapshot()
         # The three leading preferences are PC-only; theme is also separate.
         self._device_settings_vars = self._settings_vars[3:10]
@@ -1289,6 +1293,9 @@ class SettingsDialog(FluentViewsMixin):
             )
             candidate.favorite_apps = list(self._settings_form_snapshot()[2])
             candidate.device_theme_id = theme_id
+            if hasattr(self, "_palette_var"):
+                candidate.desktop_palette = self._palette_var.get()
+            palette_changed = candidate.desktop_palette != self.config.desktop_palette
             if device_form_changed:
                 # Preserve exact seconds when an unchanged minutes display was
                 # rounded up (for example a stored 301 seconds displays as 6).
@@ -1333,6 +1340,8 @@ class SettingsDialog(FluentViewsMixin):
             self._saved_form_snapshot = self._settings_form_snapshot()
             self._saved_device_form = (tuple(var.get() for var in self._device_settings_vars),
                                        self._saved_form_snapshot[1])
+            if palette_changed:
+                self._apply_desktop_palette()
             self._save_status_var.set("Settings saved")
         except OSError as e:
             self._save_status_var.set("Save failed · Retry")
