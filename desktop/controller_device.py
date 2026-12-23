@@ -248,7 +248,10 @@ class DeviceLifecycleMixin:
 
             self._notify_connection_changed(True)
             if getattr(self, "theme_sync", None) is not None:
-                self.theme_sync.connected(self.serial.connection_generation)
+                self.theme_sync.connected(
+                    self.serial.connection_generation,
+                    extended=getattr(self.serial, "extended_themes_supported", False),
+                )
             self._schedule_initial_state_sync(token)
 
             if self.on_device_ready:
@@ -310,6 +313,8 @@ class DeviceLifecycleMixin:
                 self._update_only_connected = True
             return
         parsed_version = version_tuple(firmware_version)
+        self.serial.led_preview_supported = bool(parsed_version and parsed_version >= (0, 5, 1))
+        self.serial.extended_themes_supported = self.serial.led_preview_supported
         self.serial.extended_clock_styles_supported = (
             parsed_version is not None and parsed_version >= (0, 4, 21)
         )

@@ -32,7 +32,9 @@ def _actual_class(filename, class_name, methods, *, base=None, **extra):
         body=[method for method in original.body
               if isinstance(method, ast.FunctionDef) and method.name in methods],
     )
+    import fluent_theme as style
     namespace = dict(
+        style=style,
         Base=base, math=math, threading=threading, time=time, queue=queue,
         log=logging.getLogger("settings-state-test"), tk=SimpleNamespace(TclError=RuntimeError),
         messagebox=mock.Mock(), set_run_on_startup=mock.Mock(), APP_VERSION="0.4.32",
@@ -66,7 +68,7 @@ class _Variable:
 class SettingsStateTests(unittest.TestCase):
     def setUp(self):
         base, self.namespace = _actual_class("gui.py", "SettingsDialog", {
-            "_save", "_track_settings_changes", "_settings_form_snapshot",
+            "_save", "_send_led_preview", "_cancel_led_preview", "_track_settings_changes", "_settings_form_snapshot",
             "_on_com_selected", "_mark_settings_dirty", "_ui_call", "_process_window_commands",
         })
         cls, _ = _actual_class("connection_ui.py", "ConnectionSettingsDialog",
@@ -105,6 +107,50 @@ class SettingsStateTests(unittest.TestCase):
             for name in ("volume_min_color", "volume_max_color", "mix_channel_a_color", "mix_channel_b_color")
         }
         dialog._track_settings_changes()
+
+    def test_theme_save_after_discovery_preserves_saved_port(self):
+        d = self.dialog
+        d.controller.serial.port = "COM7"
+        d._update_status_loop()
+        d._device_theme_var = _Variable("6")
+        d._save()
+        self.assertEqual((d.config.com_port, d.config.device_theme_id), ("COM14", 6))
+        d.on_save.assert_called_once_with(False)
+
+    def test_file_locked_then_retry_publishes_only_once(self):
+        d = self.dialog
+        before = asdict(d.config)
+        d._device_theme_var = _Variable("6")
+        d._brightness_var.set(180)
+        d.config.save.side_effect = [PermissionError("locked"), None]
+        d._save()
+        self.assertEqual(asdict(d.config), before)
+        d.on_save.assert_not_called()
+        self.assertIn("Retry", d._save_status_var.get())
+        d._save()
+        self.assertEqual(d.config.device_theme_id, 6)
+        self.assertEqual(d.config.device_settings.led_brightness, 180)
+        d.on_save.assert_called_once_with(False)
+
+    def test_led_draft_and_cancel_are_connection_scoped(self):
+        from protocol import Command
+        d = self.dialog
+        serial = d.controller.serial
+        serial.connection_generation = 19
+        serial.send_command = mock.Mock()
+        d._brightness_var.set(180)
+        d._send_led_preview()
+        serial.send_command.assert_not_called()
+        serial.led_preview_supported = True
+        d._send_led_preview()
+        d._led_color_values["volume_min_color"] = [12, 34, 56]
+        d._send_led_preview()
+        command, data = serial.send_command.call_args.args
+        self.assertEqual((command, len(data), data[:3], data[-1]),
+                         (Command.LED_PREVIEW, 13, bytes([12, 34, 56]), 180))
+        serial.connection_generation = 20
+        d._cancel_led_preview()
+        serial.send_command.assert_called_with(Command.LED_PREVIEW, b"", expected_generation=19)
 
     def test_invalid_either_timeout_leaves_configuration_and_side_effects_untouched(self):
         for sleep, clock in (("", "10"), ("5", "bad"), ("1.5", "10")):
@@ -266,6 +312,13 @@ class SettingsPortRestartTests(unittest.TestCase):
     def _request_port(self, port):
         self.tray.config.com_port = port
         self.tray._on_settings_saved(True)
+
+    def test_change_port_blocks_theme_before_setting_new_target(self):
+        sync = self.tray.controller.theme_sync = mock.Mock()
+        self.tray.config.device_theme_id = 5
+        self._request_port("COM9")
+        self.assertEqual(sync.method_calls, [mock.call.disconnected(), mock.call.set_desired(5)])
+        self.tray.controller.start.assert_not_called()
 
     def test_two_saves_before_worker_runs_use_latest_target(self):
         self._request_port("COM7")

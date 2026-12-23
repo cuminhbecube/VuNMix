@@ -146,7 +146,7 @@ void clocks(const std::string &directory) {
             write_frame(directory + filename);
 #if VUNMIX_HAS_DEVICE_THEMES
             const unsigned retained_objects = objects(lv_scr_act());
-            for (uint8_t theme = 0; theme < 8; ++theme) {
+            for (uint8_t theme = 0; theme < 16; ++theme) {
                 const DeviceSettings settings_before = g_Settings;
                 Display::SetDeviceTheme(theme);
                 require(Display::DeviceTheme() == theme, "Selected theme ID was not retained");
@@ -166,7 +166,7 @@ void clocks(const std::string &directory) {
                 Display::Sleep();
                 const unsigned wakes_before = high_writes;
                 require(!backlight, "Display::Sleep failed to turn off backlight");
-                Display::SetDeviceTheme((theme + 1) % 8);
+                Display::SetDeviceTheme((theme + 1) % 16);
                 refresh();
                 require(!backlight && high_writes == wakes_before,
                         "Theme selection woke a sleeping display");
@@ -326,7 +326,7 @@ void lifecycle(const std::string &directory) {
     };
 
     for (unsigned cycle = 0; cycle < CYCLES; ++cycle) {
-        for (uint8_t theme = 0; theme < 8; ++theme) {
+        for (uint8_t theme = 0; theme < 16; ++theme) {
             const auto settings_before = g_Settings;
             const auto mode_before = g_ModeStates;
             const auto session_before = g_SessionInfo;
@@ -335,8 +335,19 @@ void lifecycle(const std::string &directory) {
                     std::memcmp(&mode_before, &g_ModeStates, sizeof(g_ModeStates)) == 0 &&
                     std::memcmp(&session_before, &g_SessionInfo, sizeof(g_SessionInfo)) == 0,
                     "Theme change mutated device/model state");
+            if (theme == 15) {
+                g_SessionInfo.current = 1;
+                g_Sessions[INDEX_PREVIOUS] = input;
+                std::strcpy(g_Sessions[INDEX_NEXT].name, "HDMI Display");
+                g_Sessions[INDEX_NEXT].data.volume = 40;
+            }
             Display::SetMeterLevels(36, 0);
             Display::DeviceEditScreen(&output, "Out", MODE_OUTPUT);
+            if (theme == 13) {
+                for (unsigned i = 0; i < 48; ++i)
+                    ThemeUI::RecordMeter(i == 47 ? 36 : 8 + (i * 13 + (i % 7) * 17) % 70);
+                Display::DeviceEditScreen(&output, "Out", MODE_OUTPUT);
+            }
             refresh();
             require(Display::ActiveDeviceTheme() == theme, "Non-clock theme was not applied");
             snapshot(cycle, theme, "output");
@@ -376,8 +387,19 @@ void lifecycle(const std::string &directory) {
             Display::DeviceEditScreen(&output, "Out", MODE_OUTPUT); refresh();
             require(framebuffer != previous, "Browse/default/edit state did not repaint"); ++dynamic_checks;
 
+            if (theme == 15) {
+                g_SessionInfo.current = 0;
+                g_Sessions[INDEX_PREVIOUS] = alternate;
+                g_Sessions[INDEX_NEXT] = alternate;
+            }
             Display::ApplicationEditScreen(&app, MODE_APPLICATION); refresh();
             snapshot(cycle, theme, "apps");
+            previous = framebuffer;
+            Display::SetMeterLevels(96, 0);
+            Display::ApplicationEditScreen(&app, MODE_APPLICATION); refresh();
+            require(framebuffer != previous, "Application VU did not update at constant volume");
+            Display::SetMeterLevels(36, 0);
+            ++dynamic_checks;
             previous = framebuffer;
             SessionData empty;
             g_SessionInfo.sessions[2] = 0;
@@ -397,6 +419,20 @@ void lifecycle(const std::string &directory) {
             Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
             if (theme == 0) check_classic_game_labels();
             snapshot(cycle, theme, "game");
+            const auto still = framebuffer;
+            Display::SetMeterLevels(36, 94);
+            Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
+            const auto game_a = framebuffer;
+            require(game_a != still, "Game A meter did not repaint");
+            Display::SetMeterLevels(97, 0);
+            Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
+            require(framebuffer != still, "Game B meter did not repaint");
+            for (size_t i = 0; i < still.size(); ++i)
+                require(still[i] == game_a[i] || still[i] == framebuffer[i],
+                        "VU A and B unexpectedly change the same pixels");
+            dynamic_checks += 2;
+            Display::SetMeterLevels(36, 0);
+            Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
             previous = framebuffer;
             voice.data.volume = alternate.data.volume = 100;
             Display::GameEditScreen(&alternate, &voice, MODE_GAME); refresh();
@@ -461,7 +497,7 @@ void lifecycle(const std::string &directory) {
                 "\"marquee_pixel_checks\":%u,"
                 "\"stable_free_bytes\":%u,\"stable_largest_free_block\":%u,"
                 "\"stable_objects\":%u,\"max_host_lvgl_heap_bytes\":%u,\"rendered_frames\":%u}\n",
-                CYCLES, CYCLES * 8, dynamic_checks, marquee_checks, unsigned(stable_free),
+                CYCLES, CYCLES * 16, dynamic_checks, marquee_checks, unsigned(stable_free),
                 unsigned(stable_largest), stable_objects, max_used_bytes, frames_rendered);
 }
 #endif

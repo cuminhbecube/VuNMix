@@ -11,7 +11,8 @@ void audio(lv_obj_t* s){sheet(s,modeName());text(s,72,52,236,currentRole(),f12,m
     text(s,72,77,236,name(m.current),vn14,BLACK);text(s,70,106,120,volume(m.current),f48,BLACK);
     text(s,183,139,28,"%",f20,BLACK);text(s,215,141,93,m.current.muted?"STORED":"VOLUME",f12,m.current.muted?RED:DIM,LV_TEXT_ALIGN_RIGHT);
     mixline(s,72,174,236,m.current.volume,m.current.muted?DIM:RED);
-    if(m.mode==3){text(s,72,187,236,mediaStatus(),f12,RED);text(s,72,210,236,mediaTitle(),vn14,BLACK);}
+    if(m.mode==3){bar(s,234,193,74,4,m.meterCurrent,RULE,BLACK);
+        text(s,72,187,236,mediaStatus(),f12,RED);text(s,72,210,236,mediaTitle(),vn14,BLACK);}
     else{text(s,72,183,48,"0",f12,DIM);text(s,263,183,45,"100",f12,DIM,LV_TEXT_ALIGN_RIGHT);rule(s,207);
         text(s,72,217,134,fmt("SIGNAL %u%%",m.meterCurrent),f12,BLACK);text(s,212,217,96,m.pcConnected?"PC ONLINE":"PC OFFLINE",f12,DIM,LV_TEXT_ALIGN_RIGHT);}}
 void select(lv_obj_t* s){sheet(s,m.mode==4?(m.selectChannel=='B'?"Choose B":"Choose A"):m.mode==3?"Applications":m.mode==2?"Choose input":"Choose output");
@@ -23,7 +24,9 @@ void game(lv_obj_t* s){sheet(s,"Game mix");text(s,72,52,236,"ADJUSTING CHANNEL A
     for(int i=0;i<2;i++){const auto& a=i?m.current:m.alternate;int y=84+i*80;
         text(s,72,y,40,i?"B":"A",f36,i?BLACK:RED);text(s,115,y,193,name(a),vn14,BLACK);
         text(s,115,y+28,92,a.muted?"MUTED":"VOLUME",f12,a.muted?RED:DIM);
-        text(s,211,y+25,97,volume(a,true),f28,i?BLACK:RED,LV_TEXT_ALIGN_RIGHT);mixline(s,115,y+58,193,a.volume,i?BLACK:RED);}}
+        text(s,211,y+25,97,volume(a,true),f28,i?BLACK:RED,LV_TEXT_ALIGN_RIGHT);mixline(s,115,y+58,193,a.volume,i?BLACK:RED);}
+    bar(s,115,154,193,4,m.meterAlternate,RULE,BLACK);bar(s,115,232,193,4,m.meterCurrent,RULE,BLACK);
+}
 void health(lv_obj_t* s){sheet(s,"System");text(s,72,52,236,"PC TELEMETRY",f12,DIM);
     const char* labels[]={"CPU","GPU","RAM"};unsigned values[]={m.cpu,m.gpu,m.ram};
     for(int i=0;i<3;i++){int y=78+i*40;rule(s,y-9);text(s,72,y,49,labels[i],f16,BLACK);

@@ -1,4 +1,5 @@
 #include "ThemeRenderer.h"
+#include "../DeviceThemeProtocol.h"
 #include "ThemeLogo.h"
 #include <lvgl.h>
 #include <cmath>
@@ -186,6 +187,12 @@ static const Session& slot(int i) { return i==0?m.previous:i==1?m.current:m.next
 #include "themes/Pixel.inc"
 #include "themes/Blocks.inc"
 #include "themes/Terminal.inc"
+#include "themes/Extended.inc"
+
+void RecordMeter(uint8_t current) {
+    if (s_root && s_theme == 13 && m.page == Page::Audio)
+        extended::history.push(v::clamp(current));
+}
 
 static void Draw(lv_event_t* event) {
     if(lv_event_get_code(event)==LV_EVENT_DELETE) { if(lv_event_get_target(event)==s_root)s_root=nullptr;return; }
@@ -199,18 +206,28 @@ static void Draw(lv_event_t* event) {
         case 5: pixel::draw(s_root);break;
         case 6: blocks::draw(s_root);break;
         case 7: terminal::draw(s_root);break;
-        default:break;
+        default:if(s_theme>=8)extended::draw(s_root,s_theme);break;
     }
     s_draw=nullptr;
 }
 
 bool Render(uint8_t themeId,const ViewModel& view) {
-    if(themeId<1||themeId>7)return false;
+    if(themeId<1||themeId>=DeviceThemeProtocol::COUNT)return false;
     bool changed=themeId!=s_theme||std::memcmp(&m,&view,sizeof m)!=0;
     bool newText=!s_root||themeId!=s_theme||view.page!=m.page||view.mode!=m.mode||
         view.current.isDefault!=m.current.isDefault||view.mediaValid!=m.mediaValid||
         std::strcmp(view.current.name,m.current.name)!=0||
         std::strcmp(view.mediaTitle,m.mediaTitle)!=0||std::strcmp(view.mediaArtist,m.mediaArtist)!=0;
+    if (themeId == 13 && view.page == Page::Audio) {
+        auto& trace = extended::history;
+        if (!s_root || s_theme != themeId || m.page != view.page || m.mode != view.mode ||
+                std::strcmp(view.current.name, m.current.name) != 0) {
+            trace = {};
+            trace.push(view.meterCurrent);
+        }
+        changed = changed || trace.dirty;
+        trace.dirty = false;
+    }
     if(newText){s_scrollCount=0;s_scrollStarted=lv_tick_get();s_scrollUpdated=s_scrollStarted;}
     s_theme=themeId;std::memcpy(&m,&view,sizeof m);
     if(!s_root) {

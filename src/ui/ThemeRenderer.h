@@ -33,6 +33,7 @@ struct ViewModel {
 // Exactly one retained native LVGL draw object. Updates reuse the object and
 // allocate no widgets, point arrays, or per-theme screen trees.
 bool Render(uint8_t themeId, const ViewModel& view);
+void RecordMeter(uint8_t current);
 void Tick();
 void Destroy();
 bool Exists();

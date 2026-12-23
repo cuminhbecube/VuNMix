@@ -6,7 +6,8 @@ void index(lv_obj_t* s){text(s,218,151,88,fmt("0%u / 05",m.mode),f14,INK);
     for(int i=0;i<5;i++)box(s,218+i*18,176,13,4,i==m.mode-1?BLUE:0xD8D2C4);}
 void audio(lv_obj_t* s){
     bool muted=m.current.muted;reset(s,CREAM);
-    if(m.mode==3){box(s,196,0,124,240,BLUE);box(s,0,152,196,88,ORANGE);
+    if(m.mode==3){bar(s,14,133,168,6,m.meterCurrent,0xD8D2C4,BLUE);
+        box(s,196,0,124,240,BLUE);box(s,0,152,196,88,ORANGE);
         text(s,14,16,172,name(m.current),vn14,INK);text(s,14,61,164,LV_SYMBOL_AUDIO,f20,BLUE);
         text(s,14,99,172,mediaTitle(),vn14,INK);text(s,14,168,172,mediaStatus(),f12,INK);text(s,12,187,178,"MEDIA",f36,INK);
         logo(s,283,12);text(s,204,73,108,volume(m.current),f48,CREAM,LV_TEXT_ALIGN_CENTER);
@@ -39,6 +40,8 @@ void game(lv_obj_t* s){reset(s,BLUE);box(s,196,0,124,240,ORANGE);
     bar(s,14,171,167,10,m.alternate.volume,BLUE_TRACK,CREAM);bar(s,210,181,96,8,m.current.volume,0xE8B18A,INK);
     box(s,14,205,109,23,CREAM);text(s,21,209,97,m.alternate.muted?"MUTED / A":"ADJUSTING",f12,BLUE);
     text(s,210,210,96,m.current.muted?"MUTED / B":"READY",f12,INK);
+
+    bar(s,14,194,167,4,m.meterAlternate,BLUE_TRACK,CREAM);bar(s,210,195,96,4,m.current.available?m.meterCurrent:0,0xE8B18A,INK);
 }
 void health(lv_obj_t* s){reset(s,CREAM);box(s,0,0,160,140,BLUE);box(s,160,0,160,140,ORANGE);
     text(s,14,14,101,"CPU",f16,CREAM);logo(s,127,12);text(s,174,14,131,"GPU",f16,INK);

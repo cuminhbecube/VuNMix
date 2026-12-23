@@ -40,6 +40,8 @@ class Command(IntEnum):
     MEDIA_INFO         = 21
     MEDIA_CONTROL      = 22
     UI_THEME           = 23
+    UI_THEME_EXT       = 24
+    LED_PREVIEW        = 25
 
 
 class SessionIndex(IntEnum):
@@ -149,10 +151,19 @@ class DeviceTheme(IntEnum):
     PIXEL = 5
     BLOCKS = 6
     TERMINAL = 7
+    FOCUS = 8
+    FADER = 9
+    CASSETTE = 10
+    DOT_GRID = 11
+    DUO = 12
+    SCOPE = 13
+    DIAL = 14
+    QUEUE = 15
 
 
 DEVICE_THEME_NAMES = (
     "Classic", "Windows Dark", "Studio", "Paper", "Orbit", "Pixel", "Blocks", "Terminal",
+    "Focus", "Fader", "Cassette", "Dot Grid", "Duo", "Scope", "Dial", "Queue",
 )
 THEME_SCHEMA_VERSION = 1
 
@@ -204,14 +215,19 @@ class ThemeResponse:
 
     def pack(self) -> bytes:
         DeviceTheme(self.configured_theme_id)
-        return struct.pack('<HBBBB', self.request_id, ThemeStatus(self.status),
+        if self.schema_version == 1 and self.configured_theme_id > 7:
+            raise ValueError("Legacy theme response requires ID 0–7")
+        return struct.pack('<HBBHB' if self.schema_version == 2 else '<HBBBB', self.request_id, ThemeStatus(self.status),
                            self.configured_theme_id, self.supported_mask, self.schema_version)
 
     @classmethod
     def unpack(cls, data: bytes) -> 'ThemeResponse':
-        if len(data) != 6:
-            raise ValueError("Theme response must contain exactly 6 bytes")
-        request_id, status, theme_id, mask, schema = struct.unpack('<HBBBB', data)
+        if len(data) == 7 and data[-1] == 2:
+            request_id, status, theme_id, mask, schema = struct.unpack('<HBBHB', data)
+        elif len(data) == 6 and data[-1] != 2 and data[3] < 8:
+            request_id, status, theme_id, mask, schema = struct.unpack('<HBBBB', data)
+        else:
+            raise ValueError("Unexpected theme response size, schema or ID")
         return cls(request_id, ThemeStatus(status), int(DeviceTheme(theme_id)), mask, schema)
 
 # Binary frame:
@@ -692,6 +708,7 @@ COMMAND_PAYLOAD_SIZE = {
     Command.PC_STATS:           13,
     Command.MEDIA_INFO:         61,
     Command.MEDIA_CONTROL:      1,
+    Command.UI_THEME_EXT:       7,
     Command.UI_THEME:           6,   # device response; PC requests contain 4 bytes
 }
 
@@ -731,3 +748,8 @@ def _truncate_utf8(value: str, max_bytes: int) -> bytes:
         except UnicodeDecodeError:
             encoded = encoded[:-1]
     return b''
+
+
+def protocol_sessions(audio, mode):
+    """Only advertise rows with an allocated nonzero protocol-v1 ID."""
+    return [item for item in audio.get_sessions_for_mode(mode) if getattr(item, "id", 1) > 0]

@@ -100,10 +100,11 @@ class DeviceThemeCoordinator:
         if worker and worker is not threading.current_thread():
             worker.join(timeout=1.0)
 
-    def connected(self, generation: int):
+    def connected(self, generation: int, *, extended=False):
         with self._condition:
             if self._generation == generation:
                 return
+            self._schema = 2 if extended else THEME_SCHEMA_VERSION
             self._generation = generation
             self._pending = None
             self._confirmed = self._supported = None
@@ -211,7 +212,7 @@ class DeviceThemeCoordinator:
                     or generation != pending.generation
                     or response.request_id != pending.request.request_id):
                 return False
-            if response.schema_version != THEME_SCHEMA_VERSION:
+            if response.schema_version != self._schema:
                 self._pending = None
                 self._query_needed = self._set_needed = False
                 self._state("unsupported", "Device theme schema is not supported by this desktop version.")

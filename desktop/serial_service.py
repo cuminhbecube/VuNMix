@@ -436,7 +436,11 @@ class SerialService:
         ))
 
     def send_theme_request(self, request, *, expected_generation: int) -> bool:
-        return self.send_command(Command.UI_THEME, request.pack(),
+        extended = getattr(self, "extended_themes_supported", False)
+        if not extended and request.theme_id >= 8:
+            return False
+        command = Command.UI_THEME_EXT if extended else Command.UI_THEME
+        return self.send_command(command, request.pack(),
                                  expected_generation=expected_generation)
 
     def send_session_info(self, info: SessionInfo) -> bool:
@@ -593,7 +597,7 @@ class SerialService:
                         continue
 
                     if self.on_message:
-                        if cmd == Command.UI_THEME:
+                        if cmd in (Command.UI_THEME, Command.UI_THEME_EXT):
                             # This callback only updates a bounded transaction
                             # state machine. Do not queue its ACK behind WASAPI.
                             self.on_message(cmd, payload)

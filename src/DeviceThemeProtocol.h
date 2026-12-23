@@ -5,7 +5,8 @@
 // Optional protocol-v1 extension. The legacy 19-byte SETTINGS record and
 // the four clock-style bits are deliberately not involved in theme selection.
 namespace DeviceThemeProtocol {
-    static constexpr uint8_t COUNT = 8;
+    static constexpr uint8_t LEGACY_COUNT = 8;
+    static constexpr uint8_t COUNT = 16;
     static constexpr uint8_t SUPPORTED_MASK = 0xFF;
     static constexpr uint8_t SCHEMA_VERSION = 1;
 
@@ -33,6 +34,14 @@ namespace DeviceThemeProtocol {
         uint8_t schemaVersion;
     };
 
+    struct __attribute__((__packed__)) ExtendedResponse {
+        uint16_t requestId;
+        uint8_t status;
+        uint8_t configuredThemeId;
+        uint16_t supportedMask;
+        uint8_t schemaVersion;
+    };
+    static_assert(sizeof(ExtendedResponse) == 7, "UI_THEME_EXT reply size");
     static_assert(sizeof(Request) == 4, "UI_THEME request must be 4 bytes");
     static_assert(sizeof(Response) == 6, "UI_THEME response must be 6 bytes");
 }

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from protocol import DeviceSettings, Color, DeviceTheme
+from fluent_theme import DESKTOP_PALETTES
 
 # Runtime files must be user-writable even when VuNMix is installed in
 # C:\Program Files. Keep the old adjacent config as a one-time migration source.
@@ -26,6 +27,7 @@ _DEFAULT_CONFIG = {
     "auto_firmware_update_enabled": True,
     "favorite_apps": [],
     "device_theme_id": None,
+    "desktop_palette": "Graphite",
     "settings": {
         "sleep_after_seconds": 300,
         "sleep_enabled": True,
@@ -54,6 +56,7 @@ class AppConfig:
     # None follows the device until the user explicitly saves a choice.
     device_theme_id: Optional[int] = None
     device_settings: DeviceSettings = field(default_factory=DeviceSettings)
+    desktop_palette: str = "Graphite"
 
     @classmethod
     def load(cls, path: Optional[str] = None) -> 'AppConfig':
@@ -106,6 +109,7 @@ class AppConfig:
                 for item in data.get("favorite_apps", [])
                 if str(item).strip()
             ],
+            desktop_palette=_palette_preference(data.get("desktop_palette")),
             device_theme_id=_theme_preference(data.get('device_theme_id')),
             device_settings=DeviceSettings.from_config(settings_dict),
         )
@@ -120,6 +124,7 @@ class AppConfig:
             "auto_update_enabled": self.auto_update_enabled,
             "auto_firmware_update_enabled": self.auto_firmware_update_enabled,
             "favorite_apps": sorted(set(self.favorite_apps)),
+            "desktop_palette": _palette_preference(self.desktop_palette),
             "device_theme_id": _theme_preference(self.device_theme_id),
             "settings": {
                 "sleep_after_seconds": self.device_settings.sleep_after_seconds,
@@ -142,6 +147,10 @@ class AppConfig:
             f.flush()
             os.fsync(f.fileno())
         os.replace(temp_path, path)
+
+
+def _palette_preference(value):
+    return value if isinstance(value, str) and value in DESKTOP_PALETTES else "Graphite"
 
 
 def _theme_preference(value):

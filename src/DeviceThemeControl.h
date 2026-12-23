@@ -14,14 +14,16 @@ namespace DeviceThemeControl {
     template <typename Select, typename Persist>
     Preparation Prepare(const DeviceThemeProtocol::Request& request,
                         uint8_t currentTheme, bool deferred,
-                        Select select, Persist persist) {
+                        Select select, Persist persist, bool extended = false) {
         using DeviceThemeProtocol::Operation;
         using DeviceThemeProtocol::Status;
+        if (!extended && currentTheme >= DeviceThemeProtocol::LEGACY_COUNT)
+            return {Status::UNSUPPORTED, false};
         const Status success = deferred ? Status::SAVED_DEFERRED : Status::APPLIED;
         if (request.operation == static_cast<uint8_t>(Operation::QUERY))
             return {success, false};
         if (request.operation != static_cast<uint8_t>(Operation::SET)
-                || request.themeId >= DeviceThemeProtocol::COUNT)
+                || request.themeId >= (extended ? DeviceThemeProtocol::COUNT : DeviceThemeProtocol::LEGACY_COUNT))
             return {Status::INVALID, false};
         if (request.themeId == currentTheme)
             return {success, false};

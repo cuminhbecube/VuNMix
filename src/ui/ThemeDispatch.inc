@@ -1,4 +1,6 @@
 #include "ThemeRenderer.h"
+#include "../DeviceThemeProtocol.h"
+extern SessionInfo g_SessionInfo;
 #include <cstring>
 extern SessionData g_Sessions[SessionIndex::INDEX_MAX];
 extern uint32_t g_HeartbeatTimeout, g_Now;
@@ -9,7 +11,7 @@ static uint8_t s_selectedDeviceTheme=0;
 static uint8_t s_activeDeviceTheme=255;
 
 bool SetDeviceTheme(uint8_t id) {
-    if(id>7)return false;
+    if(id>=DeviceThemeProtocol::COUNT)return false;
     s_selectedDeviceTheme=id;
     return true;
 }
@@ -31,6 +33,13 @@ static ThemeUI::ViewModel ThemeModel(ThemeUI::Page page,DisplayMode mode,Session
     view.pcConnected=!g_PcAsleep&&g_HeartbeatTimeout!=0&&int32_t(g_HeartbeatTimeout-g_Now)>0;
     CopySession(view.current,current);CopySession(view.alternate,&g_Sessions[INDEX_ALTERNATE]);
     view.meterCurrent=s_meterCurrentValue;view.meterAlternate=s_meterAlternateValue;
+    if (s_selectedDeviceTheme == 15 && page == ThemeUI::Page::Audio && mode >= MODE_OUTPUT && mode <= MODE_APPLICATION) {
+        const auto count = g_SessionInfo.sessions[uint8_t(mode) - 1];
+        const auto at = g_SessionInfo.current;
+        const bool wrap = g_Settings.continuousScroll;
+        CopySession(view.previous, &g_Sessions[INDEX_PREVIOUS], count > 1 && (wrap || at > 0));
+        CopySession(view.next, &g_Sessions[INDEX_NEXT], count > 1 && (wrap || at + 1 < count));
+    }
     if(mode==MODE_APPLICATION) {
         view.mediaValid=g_MediaInfoValid;view.mediaPlaying=g_MediaInfo.isPlaying!=0;
         std::memcpy(view.mediaTitle,g_MediaInfo.title,sizeof view.mediaTitle);view.mediaTitle[31]=0;

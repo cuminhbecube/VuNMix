@@ -1,4 +1,4 @@
-"""Require all eight native device previews in the actual Windows package."""
+"""Require all sixteen native device previews in the actual Windows package."""
 from pathlib import Path
 import sys
 
@@ -15,12 +15,12 @@ def verify(package_root: Path) -> None:
     if len(bundled) != 1:
         raise SystemExit("Expected exactly one bundled assets/device_themes directory")
     source = DESKTOP / "assets/device_themes"
-    names = [name + ".png" for name in THEME_ASSET_NAMES] + ["manifest.json"]
+    names = [name + suffix for name in THEME_ASSET_NAMES for suffix in (".png", "_scenes.png")] + ["manifest.json"]
     for name in names:
         actual = bundled[0] / name
         if not actual.is_file() or actual.read_bytes() != (source / name).read_bytes():
             raise SystemExit(f"Missing or stale packaged device preview: {name}")
-    print("Packaged device themes match all eight production previews and manifest.")
+    print("Packaged device themes match all sixteen production previews and manifest.")
 
 
 if __name__ == "__main__":

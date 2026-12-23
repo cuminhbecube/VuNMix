@@ -13,7 +13,8 @@ void audio(lv_obj_t* s){shell(s,modeName());box(s,8,36,304,156,SURFACE,8);text(s
     if(m.current.muted){text(s,20,95,178,"MUTED",f28,RED);text(s,200,108,99,m.current.available?fmt("%u%% stored",m.current.volume):"--",f12,DIM,LV_TEXT_ALIGN_RIGHT);}
     else{text(s,20,92,133,volume(m.current),f36,INK);text(s,140,111,28,"%",f14,DIM);text(s,207,111,92,"VOLUME",f12,DIM,LV_TEXT_ALIGN_RIGHT);}
     bar(s,20,138,280,8,m.current.volume,TRACK,m.current.muted?MUTED:CYAN,4);
-    if(m.mode==3){text(s,20,155,280,mediaStatus(),f12,DIM);text(s,20,173,280,mediaTitle(),vn14,INK);}
+    if(m.mode==3){bar(s,200,161,100,4,m.meterCurrent,TRACK,CYAN,2);
+        text(s,20,155,280,mediaStatus(),f12,DIM);text(s,20,173,280,mediaTitle(),vn14,INK);}
     else{text(s,20,166,60,"SIGNAL",f12,DIM);bar(s,82,169,218,4,m.meterCurrent,TRACK,CYAN,2);}}
 void select(lv_obj_t* s){shell(s,selectTitle());for(int i=0;i<3;i++){int y=36+i*53;const auto& a=slot(i);
     box(s,8,y,304,48,i==1?SELECTED:SURFACE,6);if(i==1)box(s,8,y+8,3,32,CYAN,1);
@@ -23,7 +24,9 @@ void game(lv_obj_t* s){shell(s,"GAME MIXER");for(int i=0;i<2;i++){int x=8+i*160;
     box(s,x,36,152,156,i?SURFACE:SELECTED,8);text(s,x+12,48,128,i?"CHANNEL B":"CHANNEL A",f14,i?DIM:CYAN);
     text(s,x+12,75,128,name(a),vn14,INK);text(s,x+12,105,105,volume(a),f36,INK);text(s,x+116,126,24,"%",f12,DIM);
     bar(s,x+12,149,128,8,a.volume,TRACK,a.muted?MUTED:i?DIM:CYAN,4);
-    text(s,x+12,171,128,a.muted?"MUTED":i?"READY":"ADJUSTING",f12,a.muted?RED:i?DIM:CYAN);}}
+    text(s,x+12,171,128,a.muted?"MUTED":i?"READY":"ADJUSTING",f12,a.muted?RED:i?DIM:CYAN);}
+    bar(s,20,163,128,4,m.meterAlternate,TRACK,CYAN);bar(s,180,163,128,4,m.meterCurrent,TRACK,GREEN);
+}
 void health(lv_obj_t* s){shell(s,"PC STATUS");const char* names[]={"CPU","GPU","RAM"};unsigned vals[]={m.cpu,m.gpu,m.ram};
     for(int i=0;i<3;i++){int y=35+i*37;box(s,8,y,304,33,SURFACE,6);text(s,20,y+4,48,names[i],f14,INK);
         text(s,79,y+5,141,i==2?ramInfo():temp(i?m.gpuTemp:m.cpuTemp),f12,DIM);

@@ -23,7 +23,7 @@ class AudioIntent:
     muted: bool = False
 
     def __post_init__(self):
-        if self.action not in ("volume", "default"):
+        if self.action not in ("volume", "level", "mute", "default"):
             raise ValueError(f"unsupported Windows audio action: {self.action}")
 
 
@@ -73,7 +73,15 @@ class AudioActionDispatcher:
             try:
                 # The expected_item check in AudioService resolves by stable
                 # endpoint/session identity, not by the stale list index.
-                if request.action == "volume":
+                if request.action == "level":
+                    self.audio.set_volume(
+                        request.mode, request.index, request.volume, False,
+                        expected_item=request.item, preserve_mute=True,
+                    )
+                elif request.action == "mute":
+                    self.audio.set_mute(request.mode, request.index, request.muted,
+                                        expected_item=request.item)
+                elif request.action == "volume":
                     self.audio.set_volume(
                         request.mode, request.index, request.volume, request.muted,
                         expected_item=request.item,

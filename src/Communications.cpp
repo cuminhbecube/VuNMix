@@ -1,5 +1,6 @@
 #include "Communications.h"
 #include "Display.h"
+#include "LedPreview.h"
 
 // Defined in main.cpp
 extern DeviceSettings g_Settings;
@@ -127,9 +128,15 @@ namespace Communications
             settings.accelerationPercentage = min((uint8_t)100, settings.accelerationPercentage);
             if (settings.standbyLedMode > 16) settings.standbyLedMode = 0;
             settings.reservedSettings = 0;
+            LedPreview::Cancel();
             g_Settings = settings;
         }
-        else if (command == Command::UI_THEME)
+        else if (command == Command::LED_PREVIEW)
+        {
+            if (!LedPreview::Receive(payload, payloadLength, g_Now))
+                return Command::ERROR;
+        }
+        else if (command == Command::UI_THEME || command == Command::UI_THEME_EXT)
         {
             if (payloadLength != sizeof(DeviceThemeProtocol::Request)) return Command::ERROR;
             // Read() delivers one frame per main-loop iteration. The main loop
@@ -260,6 +267,7 @@ namespace Communications
     void Initialize(void)
     {
         s_themeRequestPending = false;
+        LedPreview::Cancel();
         s_rxLength = 0;
         s_txHead = 0;
         s_txTail = 0;
@@ -347,7 +355,7 @@ namespace Communications
     void WriteImmediate(Command command)
     {
         if (command == Command::ERROR || command == Command::NONE || command == Command::DEBUG
-                || command == Command::UI_THEME)
+                || command == Command::UI_THEME || command == Command::UI_THEME_EXT)
             return;
 
         if (command == Command::TEST)
@@ -415,8 +423,23 @@ namespace Communications
     }
 
     void SendDeviceThemeStatus(uint16_t requestId, DeviceThemeProtocol::Status status,
-                               uint8_t configuredThemeId)
+                               uint8_t configuredThemeId, bool extended)
     {
+        if (extended) {
+            const DeviceThemeProtocol::ExtendedResponse reply = {
+                requestId, static_cast<uint8_t>(status), configuredThemeId, 0xffff, 2
+            };
+            SendFrame(Command::UI_THEME_EXT, &reply, sizeof(reply));
+            return;
+        }
+        if (configuredThemeId >= DeviceThemeProtocol::LEGACY_COUNT) {
+            // A legacy client cannot represent the configured ID. Never let it overwrite it.
+            const DeviceThemeProtocol::Response unsupported = {
+                requestId, static_cast<uint8_t>(DeviceThemeProtocol::Status::UNSUPPORTED), 0, 0, 1
+            };
+            SendFrame(Command::UI_THEME, &unsupported, sizeof(unsupported));
+            return;
+        }
         const DeviceThemeProtocol::Response response = {
             requestId, static_cast<uint8_t>(status), configuredThemeId,
             DeviceThemeProtocol::SUPPORTED_MASK, DeviceThemeProtocol::SCHEMA_VERSION
