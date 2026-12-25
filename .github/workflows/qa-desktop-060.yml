@@ -101,3 +101,31 @@ jobs:
       - name: Record observed behavior, including known differences
         working-directory: desktop-rs
         run: cargo test --workspace --locked --no-fail-fast qa060 -- --test-threads=1 --show-output
+  imported:
+    if: startsWith(github.event.head_commit.message, 'Startup')
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check release executable with eight legacy file variants
+        run: |
+          curl.exe -fsSL --max-time 120 --retry 3 -o portable.zip https://github.com/cuminhbecube/VuNMix/releases/download/desktop-v0.6.0/VuNMix-Windows-Portable-0.6.0.zip
+          if ((Get-FileHash portable.zip).Hash -ne 'ece064527dfa58ebd760c4eeaf0f42fe5848a766971c8226a9dcdfd696b130ba') { throw 'Unexpected portable build' }
+          Expand-Archive portable.zip -DestinationPath portable
+          python qa/desktop-060/startup.py
+  native:
+    if: startsWith(github.event.head_commit.message, 'Startup')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python tools/native_theme_regression.py --download --verify
+      - run: python -m unittest desktop.tests.test_firmware_device_theme_protocol -v

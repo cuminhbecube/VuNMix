@@ -1,0 +1,60 @@
+"""Test import using isolated per-case directories and the release portable EXE."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from hashlib import sha256
+
+root = Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(root/"desktop"))
+from config import AppConfig
+from audio_profile_service import AudioProfileService
+from audio_automation_service import AudioAutomationService
+from app_updater import AppUpdater
+if os.environ.get("RUNNER_ENVIRONMENT")!="github-hosted":
+    raise SystemExit("Requires hosted Windows")
+try:
+    offer = AppUpdater("0.5.3").check_latest()
+    print("CHECK actual Python 0.5.3 live offer", getattr(offer,"tag",None))
+except Exception as error:
+    print("CHECK live feed unavailable", str(error))
+exe=root/"portable"/"VuNMix.exe"
+assert sha256(exe.read_bytes()).hexdigest()=="edd5d8161da96dfd6c40c2ee3bc73ffcb62a6d0d4617115e9aca220f6c939294"
+cases = {
+    "standard": ("config", '{"com_port":"COM7","settings":{"clock_style":15}}'),
+    "bad-range": ("config",'{"update_interval_ms":4}'),
+    "bad-config":("config", '{"com_port":'),
+    "partial-rules": ("audio_automation", '{"routing_rules":[]}'),
+    "bad-rules": ("audio_automation", '{'),
+    "bad-profiles": ("profiles", '{'),
+    "old-profiles":("profiles", '{"version":1,"auto_switch_enabled":true,"hardware_mode_switch_enabled":true,"profiles":{}}'),
+    "valid-rules":("audio_automation",'{"routing_rules":[],"ducking_rules":[]}'),
+}
+for label,(name,text) in cases.items():
+    with tempfile.TemporaryDirectory() as td:
+        data=Path(td)/"VuNMix"
+        data.mkdir()
+        path=data/f"{name}.json"
+        path.write_text(text)
+        if name=="config":
+            p=AppConfig.load(str(path))
+            print("CHECK",label,"python interval",p.update_interval_ms)
+        elif name=="profiles":
+            p=AudioProfileService(None,str(path))
+            print("CHECK",label,"python auto",p.auto_switch_enabled)
+        else:
+            p=AudioAutomationService(None,str(path))
+        # Give Rust the very same original bytes in an isolated tree.
+        path.write_text(text)
+        r=subprocess.run([str(exe),"--smoke-test"],cwd=td,timeout=60,
+                         env=dict(os.environ,LOCALAPPDATA=td))
+        print("CASE",label,"Python=opened","RustExit",r.returncode,"originalIntact",path.read_text()==text)
+        if r.returncode:
+            print("CAUSE",(data/"rust-preview"/"vunmix.log").read_text().splitlines()[-1])
+        elif name=="profiles":
+            print("CHECK",label,"Rust auto",json.loads((data/"rust-preview"/path.name).read_text())["auto_switch_enabled"])
+        if label in ("standard","valid-rules"):
+            assert r.returncode==0
+        assert path.read_text()==text
