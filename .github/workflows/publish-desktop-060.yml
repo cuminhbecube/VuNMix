@@ -1,0 +1,82 @@
+name: Publish VuNMix Desktop 0.6.0 preview
+on:
+  push:
+    branches: ['publish/desktop-0.6.0-preview']
+    paths: ['.github/workflows/publish-desktop-060.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-desktop-060
+jobs:
+  publish:
+    if: github.repository == 'cuminhbecube/VuNMix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: cuminhbecube/VuNMix
+      TAG: desktop-v0.6.0
+      SOURCE: 879835ac302b5478e46a262a8cb44b9cc7210e32
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify the main branch run and original Windows packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/51395707802" | jq -e --arg sha "$SOURCE" '
+            .conclusion == "success" and .head_sha == $sha and .head_branch == "main"
+            and .path == ".github/workflows/desktop-rust.yml"'
+          gh api "repos/$GH_REPO/actions/artifacts/17689508867/zip" > build.zip
+          echo '1225e462a8a6b969991d51ddb103dec7d6b2e7d988a200f2df3fae365efe0c95  build.zip' | sha256sum -c -
+          unzip -q build.zip
+          sha256sum -c - <<'SUMS'
+          4efaa1caa5c1c71cb414b2f04a3d8a73055dcbdb8a1190caea26c224aa39e717  VuNMix-Windows-Setup-0.6.0.exe
+          ece064527dfa58ebd760c4eeaf0f42fe5848a766971c8226a9dcdfd696b130ba  VuNMix-Windows-Portable-0.6.0.zip
+          7d8b9fdf3c78e0972920e2f2aee0c5893faeecaf423304065e3b34319d479a78  SHA256SUMS.txt
+          SUMS
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish the PC packages as a prerelease only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v0.5.3
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" | jq -e 'length == 0'
+          cat > notes.md <<'NOTES'
+          Bản thử nghiệm cho **Windows 10/11 x64**, viết bằng Rust. Dùng cùng **firmware 0.5.3**. Nếu bo đã chạy 0.5.3, bạn có thể dùng ngay mà không cần nạp lại firmware hoặc hiệu chỉnh lại cảm ứng.
+
+          ## Tải và chạy
+
+          Thoát ứng dụng cũ bằng **Exit** ở khay hệ thống. Chọn một trong hai gói dưới đây.
+
+          - [Bộ cài Windows x64](https://github.com/cuminhbecube/VuNMix/releases/download/desktop-v0.6.0/VuNMix-Windows-Setup-0.6.0.exe) cài riêng cho tài khoản hiện tại.
+          - [Bản Portable](https://github.com/cuminhbecube/VuNMix/releases/download/desktop-v0.6.0/VuNMix-Windows-Portable-0.6.0.zip) dùng bằng cách giải nén cả thư mục và mở `VuNMix.exe`. Giữ `espflash.exe` cạnh ứng dụng.
+          - [Mã SHA-256 của hai gói](https://github.com/cuminhbecube/VuNMix/releases/download/desktop-v0.6.0/SHA256SUMS.txt)
+
+          Ứng dụng không yêu cầu cài Python. Lần đầu mở, ứng dụng sao chép cấu hình cũ sang `%LOCALAPPDATA%\VuNMix\rust-preview`. Tự khởi động và tự cập nhật mặc định tắt ở bản thử. Để quay lại, thoát bản Rust rồi mở [bản ổn định 0.5.3](https://github.com/cuminhbecube/VuNMix/releases/tag/v0.5.3).
+
+          ## Tính năng và kiểm thử
+
+          - Mixer hai chiều, Game/Voice A/B, VU, hồ sơ âm thanh, OBS, điều khiển media và khay hệ thống.
+          - 16 giao diện thiết bị, 16 mặt đồng hồ, 3 bảng màu trên PC và cập nhật PC riêng với firmware.
+          - [Kiểm thử Windows](https://github.com/cuminhbecube/VuNMix/actions/runs/51395707802) đã đạt 27 bài Rust, gồm 100 lần kết nối mô phỏng, cùng kiểm tra ảnh giao diện, cài đặt và gỡ cài đặt.
+          - Máy CI không có nguồn âm thanh hoạt động. Cần thử tiếp với loa, micro, bo ESP32-S3 thật, nạp và phục hồi firmware trên bo dự phòng, cùng đợt chạy liên tục 24–72 giờ.
+
+          [Hướng dẫn sử dụng và kiểm thử](https://github.com/cuminhbecube/VuNMix/blob/desktop-v0.6.0/docs/desktop-rust-0.6.0.md)
+          NOTES
+          gh release create "$TAG" --target "$SOURCE" --prerelease --latest=false \
+            --title 'VuNMix Desktop 0.6.0 · Windows x64 (Rust)' --notes-file notes.md \
+            VuNMix-Windows-Setup-0.6.0.exe VuNMix-Windows-Portable-0.6.0.zip SHA256SUMS.txt
+          gh api "repos/$GH_REPO/releases/tags/$TAG" | jq -e '
+            .prerelease and (.draft | not) and (.assets | length == 3)'
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v0.5.3
+      - name: Check all downloads without authentication
+        shell: bash
+        env:
+          GH_TOKEN: ''
+        run: |
+          set -euo pipefail
+          for file in VuNMix-Windows-Setup-0.6.0.exe VuNMix-Windows-Portable-0.6.0.zip SHA256SUMS.txt; do
+            curl -fsSL --retry 5 --retry-all-errors --max-time 75 "https://github.com/$GH_REPO/releases/download/$TAG/$file" -o "$file.public"
+            cmp "$file" "$file.public"
+            echo "Public download verified $file"
+          done
