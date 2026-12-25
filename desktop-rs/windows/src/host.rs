@@ -53,6 +53,13 @@ pub fn alert(s: &str) {
         );
     }
 }
+pub fn registered_startup()->Option<bool>{
+    use winreg::{enums::*,RegKey};
+    let exe=std::env::current_exe().ok()?;
+    let key=RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run").ok()?;
+    let cmd:String=key.get_value("VuNMix").unwrap_or_default();
+    Some(cmd.to_lowercase().contains(&exe.to_string_lossy().to_lowercase()))
+}
 pub fn startup(enable: bool) -> Result<()> {
     use winreg::{enums::*, RegKey};
     let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(
@@ -70,6 +77,19 @@ pub fn startup(enable: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+pub fn process_started(pid:u32)->Option<u64>{
+    unsafe{
+        let h=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,false,pid).ok()?;
+        let mut start=FILETIME::default();
+        let mut end=FILETIME::default();
+        let mut kernel=FILETIME::default();
+        let mut user=FILETIME::default();
+        let result=GetProcessTimes(h,&mut start,&mut end,&mut kernel,&mut user);
+        let _=CloseHandle(h);
+        result.ok()?;
+        Some((u64::from(start.dwHighDateTime)<<32)|u64::from(start.dwLowDateTime))
+    }
 }
 pub fn process_path(pid: u32) -> String {
     unsafe {
@@ -97,6 +117,18 @@ pub fn foreground() -> String {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned()
+    }
+}
+pub fn resource_stats()->String{
+    use windows::Win32::System::ProcessStatus::*;
+    unsafe{
+        let mut handles=0;
+        let _=GetProcessHandleCount(GetCurrentProcess(),&mut handles);
+        let mut metrics=PROCESS_MEMORY_COUNTERS_EX::default();
+        let size=std::mem::size_of_val(&metrics) as u32;
+        metrics.cb=size;
+        let _=K32GetProcessMemoryInfo(GetCurrentProcess(),(&mut metrics as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),size);
+        format!("{} handles · {} MiB private",handles,metrics.PrivateUsage/1048576)
     }
 }
 pub fn mem_mb() -> usize {

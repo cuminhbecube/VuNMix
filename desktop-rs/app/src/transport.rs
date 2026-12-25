@@ -21,11 +21,13 @@ use vunmix_windows::{
 };
 
 trait Link {
+    fn stats(&self)->String{String::new()}
     fn port(&self) -> &device::Port;
     fn send(&mut self, p: Packet) -> Result<()>;
     fn poll(&mut self) -> Result<Vec<Packet>>;
 }
 impl Link for Usb {
+    fn stats(&self)->String{Usb::stats(self)}
     fn port(&self) -> &device::Port {
         &self.port
     }
@@ -185,6 +187,7 @@ fn connected(
         let ms = start.elapsed().as_millis() as u64;
         ensure!(ms - ack < 8000, "Lost heartbeat");
         if ms >= heartbeat {
+            b.get().serial_stats=usb.stats();
             usb.send(Packet(OK, vec![]))?;
             heartbeat = ms + 2000
         }
@@ -242,11 +245,11 @@ fn connected(
                 VOLUME | VOLUME_ALT => {
                     if let Some(a) = sel.intent(&rows, cmd, &data) {
                         b.audio.send(Audio::Apply(a, Some(selection)))?;
-                        guard = ms + 160
+                        guard = ms + 550
                     }
                 }
                 CONTROL if data.len() == 1 => {
-                    let _ = b.media.send(data[0]);
+                    if data[0]==10 {let _=b.audio.send(Audio::Next);}else{let _ = b.media.send(data[0]);}
                 }
                 THEME | EXT => theme.ack(cmd, &data),
                 _ => (),
@@ -316,7 +319,6 @@ pub fn run(b: Bus, rx: Receiver<Device>) {
                 &b.store.path("device_identity.json"),
                 &serde_json::json!({"serial_number":serial,"port":usb.port.name}),
             );
-            deadline = None;
             log::info!("Verified {} firmware {:?}", usb.port.name, fw);
             connected(&b, &mut usb, fw, &rx)
         })();
@@ -343,6 +345,7 @@ pub fn run(b: Bus, rx: Receiver<Device>) {
                 deadline = Some(Instant::now() + Duration::from_secs(30))
             }
         }
+        if b.get().update.expected.is_none(){deadline=None;}
         if deadline.is_some_and(|t| Instant::now() > t) {
             let mut d = b.get();
             d.update.expected = None;

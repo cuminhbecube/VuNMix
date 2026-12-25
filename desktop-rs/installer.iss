@@ -32,7 +32,47 @@ Name: "{autodesktop}\VuNMix Desktop (Rust)"; Filename: "{app}\VuNMix.exe"; Tasks
 [Run]
 Filename: "{app}\VuNMix.exe"; Description: "Launch VuNMix"; Flags: nowait postinstall skipifsilent
 
+Filename: "{app}\VuNMix.exe"; Flags: nowait runasoriginaluser skipifnotsilent; Check: ShouldLaunch
+
 [Code]
+function ShouldLaunch(): Boolean;
+begin
+  Result := ExpandConstant('{param:LAUNCH|1}') <> '0';
+end;
+
+function InitializeSetup(): Boolean;
+var
+  Waits: Integer;
+begin
+  Result := False;
+  { The old updater creates Setup before its GUI and serial workers exit. }
+  for Waits := 1 to 180 do begin
+    if CheckForMutexes('Local\VuNMixFlash') then begin
+      SuppressibleMsgBox('Finish the firmware update before installing.', mbError, MB_OK, IDOK);
+      Exit;
+    end;
+    if not CheckForMutexes('Local\VuNMixDesktopSingleton') then begin
+      Result := True;
+      Exit;
+    end;
+    if (Waits = 12) and not WizardSilent then
+      if MsgBox('Exit VuNMix from the system tray before continuing.', mbConfirmation, MB_OKCANCEL) = IDCANCEL then Exit;
+    Sleep(250);
+  end;
+  SuppressibleMsgBox('VuNMix is still running. Exit from the tray, then retry.', mbError, MB_OK, IDOK);
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+var
+  Cmd, RunKey: String;
+begin
+  if Step <> ssPostInstall then Exit;
+  RunKey := 'Software\Microsoft\Windows\CurrentVersion\Run';
+  if RegQueryStringValue(HKCU, RunKey, 'VuNMix', Cmd) then
+    if Pos('\vunmix.exe"', Lowercase(Cmd)) > 0 then
+      RegWriteStringValue(HKCU, RunKey, 'VuNMix', ExpandConstant('"{app}\VuNMix.exe" --tray'));
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   Result := not CheckForMutexes('Local\VuNMixFlash');

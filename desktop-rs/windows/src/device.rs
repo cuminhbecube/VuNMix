@@ -73,6 +73,9 @@ impl Usb {
             parser: Parser::default(),
         })
     }
+    pub fn stats(&self)->String{
+        format!("RX {} bytes · CRC errors {} · invalid frames {}",self.parser.3,self.parser.1,self.parser.2)
+    }
     pub fn send(&mut self, p: Packet) -> Result<()> {
         self.handle.write_all(&p.encode()?)?;
         Ok(())

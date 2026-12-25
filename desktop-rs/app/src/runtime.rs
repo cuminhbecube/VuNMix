@@ -2,7 +2,7 @@ use crate::{obs, transport, updates};
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, Sender},
@@ -56,6 +56,8 @@ pub struct Data {
     pub ports: Vec<String>,
     pub audio_error: String,
     pub routing_error: String,
+    pub recovery_warning:String,
+    pub serial_stats:String,
 }
 #[derive(Clone)]
 pub struct Bus {
@@ -126,7 +128,7 @@ impl Bus {
     pub fn report(&self) -> String {
         let d = self.get();
         format!("VuNMix Desktop {} • Protocol 1\nUSB {} • {:?} • FW {:?}\nMode {} • {} sources • {} MiB RSS\nTheme {} • {}\nAudio {} • Routing {}\nOBS {} • Updates {}",
- env!("CARGO_PKG_VERSION"),d.link,d.port.as_ref().map(|p|&p.name),d.fw,d.mode,d.rows.len(),host::mem_mb(),d.theme,d.cfg.desktop_palette,d.audio_error,d.routing_error,d.obs.label(),d.update.status)
+ env!("CARGO_PKG_VERSION"),format_args!("{} · {} · build {} · {}",d.link,d.serial_stats,option_env!("GITHUB_SHA").unwrap_or("local"),host::resource_stats()),d.port.as_ref().map(|p|&p.name),d.fw,d.mode,d.rows.len(),host::mem_mb(),d.theme,d.cfg.desktop_palette,d.audio_error,d.routing_error,d.obs.label(),d.update.status)
     }
 }
 pub struct Runtime {
@@ -135,14 +137,43 @@ pub struct Runtime {
 }
 impl Runtime {
     pub fn start(store: Store, offline: bool) -> Result<Self> {
-        let cfg = store.config()?;
-        let profiles = store.doc("profiles.json", PROFILES, "profiles")?;
-        let rules = store.doc("audio_automation.json", RULES, "routing_rules")?;
+        let mut errors=Vec::new();
+        let mut recover=|name:&str,e:anyhow::Error|{
+            log::error!("{name}: {e:#}");
+            let backup=store.backup(name)?;
+            errors.push(format!("{name} · original saved in {}",backup.display()));
+            Ok::<(),anyhow::Error>(())
+        };
+        let mut cfg=match store.config(){
+            Ok(c)=>c,
+            Err(e)=>{recover("config.json",e)?;Config::default()}
+        };
+        let mut profiles=match store.doc("profiles.json",PROFILES,"profiles"){
+            Ok(p)=>p,
+            Err(e)=>{recover("profiles.json",e)?;serde_json::from_str(PROFILES)?}
+        };
+        let mut rules=match store.doc("audio_automation.json",RULES,"routing_rules"){
+            Ok(r)=>r,
+            Err(e)=>{recover("audio_automation.json",e)?;serde_json::from_str(RULES)?}
+        };
+        if !errors.is_empty(){
+            cfg.auto_firmware_update_enabled=false;
+            profiles["auto_switch_enabled"]=false.into();
+            profiles["hardware_mode_switch_enabled"]=false.into();
+            rules["routing_enabled"]=false.into();
+            rules["ducking_enabled"]=false.into();
+            rules["recovery"]=json!({});
+        }
+        if !offline {
+            if let Some(enabled)=host::registered_startup(){cfg.run_on_startup=enabled}
+        }
+        let recovery_warning=errors.join("\n");
         let (audio, ar) = mpsc::channel();
         let (device, dr) = mpsc::channel();
         let (media, mr) = mpsc::channel();
         let (obs, or) = mpsc::channel();
         let data = Data {
+            recovery_warning,
             cfg,
             profiles,
             rules,
@@ -256,15 +287,31 @@ fn command(b: &Bus, m: &mut Mixer, cmd: Audio) -> Result<()> {
     }
     Ok(())
 }
+fn apply_duck(b:&Bus,mixer:&mut Mixer,duck:&mut Duck,now:u64,stop:bool)->Result<()> {
+    let actions=duck.update(&mixer.rows,&mut b.get().rules,now,&b.store,stop)?;
+    let mut results=vec![];
+    for a in actions {
+        let Action::Level(ref key,Some(target),_)=a else {continue};
+        let id=key.clone();
+        let applied=match mixer.apply(a){
+            Ok(())=>mixer.rows.iter().find(|r|r.key==id && r.volume.abs_diff(target)<=1).map(|r|r.volume),
+            Err(e)=>{b.note(e.to_string());None}
+        };
+        results.push((id,applied));
+    }
+    if !results.is_empty(){duck.confirm(&mut b.get().rules,&b.store,&results)?}
+    Ok(())
+}
 fn audio_worker(b: &Bus, rx: Receiver<Audio>) -> Result<()> {
     let _com = host::Apartment::enter()?;
     let mut mixer = Mixer::default();
     let mut duck = Duck::default();
-    let mut routed = HashSet::new();
+    let mut routed:HashMap<u32,vunmix_windows::policy::Override>=HashMap::new();
     let mut scan = 0;
     let mut tick = 0;
     let mut context_at = 0;
     let mut last_mode = 0;
+    let mut switch_after=0;
     let mut candidate = None;
     let mut since = 0;
     let start = Instant::now();
@@ -300,7 +347,8 @@ fn audio_worker(b: &Bus, rx: Receiver<Audio>) -> Result<()> {
             if last_mode != mode {
                 last_mode = mode;
                 let next = context(&b.get().profiles, "", &[], false, Some(mode));
-                if let Some(name) = next {
+                if let Some(name) = next.filter(|n|b.get().profiles["active_profile"].as_str()!=Some(n.as_str())) {
+                    switch_after=ms+3000;
                     let _ = b.audio.send(Audio::Profile(name));
                 }
             }
@@ -325,9 +373,10 @@ fn audio_worker(b: &Bus, rx: Receiver<Audio>) -> Result<()> {
                     if found != candidate {
                         candidate = found;
                         since = ms
-                    } else if ms - since >= 1500 {
+                    } else if ms - since >= 1500 && ms>=switch_after {
                         if let Some(ref name) = candidate {
                             if profiles["active_profile"].as_str() != Some(name) {
+                                switch_after=ms+3000;
                                 let _ = b.audio.send(Audio::Profile(name.clone()));
                             }
                         }
@@ -335,39 +384,32 @@ fn audio_worker(b: &Bus, rx: Receiver<Audio>) -> Result<()> {
                 } else {
                     candidate = None
                 }
-                let wanted = routes(&rules, &mixer.rows);
-                routed.retain(|item| {
-                    wanted
-                        .iter()
-                        .any(|a| matches!(a,Action::Route(k,d) if item==&(k.clone(),d.clone())))
+                let mut wanted=HashMap::new();
+                for action in routes(&rules,&mixer.rows){
+                    if let Action::Route(k,d)=action {
+                        if let Some(row)=mixer.rows.iter().find(|r|r.key==k){
+                            wanted.entry(row.pid).or_insert((k,d));
+                        }
+                    }
+                }
+                let mut error=String::new();
+                routed.retain(|pid,owner|{
+                    if !owner.owns_process(*pid){return false}
+                    if wanted.get(pid).is_some_and(|(_,device)|device==&owner.endpoint){return true}
+                    if let Err(e)=owner.restore(*pid){error=e.to_string();return true}
+                    false
                 });
-                let mut error = String::new();
-                for route in wanted {
-                    if let Action::Route(k, d) = &route {
-                        let id = (k.clone(), d.clone());
-                        if !routed.contains(&id) {
-                            match mixer.apply(route) {
-                                Ok(_) => {
-                                    routed.insert(id);
-                                }
-                                Err(e) => error = e.to_string(),
-                            }
+                for (pid,(k,d)) in wanted{
+                    if let std::collections::hash_map::Entry::Vacant(slot)=routed.entry(pid){
+                        match mixer.set_route(&k,&d){
+                            Ok(owner)=>{slot.insert(owner);}
+                            Err(e)=>error=e.to_string(),
                         }
                     }
                 }
                 b.get().routing_error = error;
             }
-            let changes = duck.update(&mixer.rows, &mut b.get().rules, ms, &b.store, false);
-            match changes {
-                Ok(actions) => {
-                    for a in actions {
-                        if let Err(e) = mixer.apply(a) {
-                            b.note(e.to_string())
-                        }
-                    }
-                }
-                Err(e) => b.note(e.to_string()),
-            }
+            if let Err(e)=apply_duck(b,&mut mixer,&mut duck,ms,false){b.note(e.to_string())}
             b.get().rows = mixer.rows.clone();
         }
         if let Ok(cmd) = rx.recv_timeout(Duration::from_millis(14)) {
@@ -377,18 +419,11 @@ fn audio_worker(b: &Bus, rx: Receiver<Audio>) -> Result<()> {
             }
         }
     }
-    mixer.sample(None);
-    let restore = duck.update(
-        &mixer.rows,
-        &mut b.get().rules,
-        start.elapsed().as_millis() as u64,
-        &b.store,
-        true,
-    )?;
-    for a in restore {
-        let _ = mixer.apply(a);
+    for (pid,owner) in routed{
+        if let Err(e)=owner.restore(pid){log::warn!("Restore output for {pid}: {e}")}
     }
-    Ok(())
+    mixer.sample(None);
+    apply_duck(b,&mut mixer,&mut duck,start.elapsed().as_millis() as u64,true)
 }
 fn media_worker(b: Bus, rx: Receiver<u8>) {
     let Ok(_com) = host::Apartment::enter() else {

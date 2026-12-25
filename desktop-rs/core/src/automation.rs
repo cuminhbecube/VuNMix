@@ -78,7 +78,7 @@ pub fn profile(p: &Value, rows: &[Row]) -> Vec<Action> {
             2 if r.default => p.get("mic").or_else(|| p.get("mic_volume")),
             3 => p["apps"].as_object().and_then(|o| {
                 o.iter()
-                    .find(|(k, _)| norm(k) == norm(&r.name))
+                    .find(|(k, _)| matches(&r.name,k))
                     .map(|(_, v)| v)
             }),
             _ => None,
@@ -141,8 +141,25 @@ struct Fade {
 #[derive(Default)]
 pub struct Duck {
     state: HashMap<String, Fade>,
+    missing: HashMap<String,u64>,
 }
 impl Duck {
+    pub fn confirm(&mut self,rules:&mut Value,store:&Store,results:&[(String,Option<u8>)])->Result<()>{
+        let mut next=rules.clone();
+        for (key,value) in results {
+            let Some(record)=next["recovery"].get_mut(key).and_then(Value::as_object_mut) else {continue};
+            if record.remove("pending_volume").is_none(){continue}
+            if let Some(vol)=value {
+                record.insert("last_applied_volume".into(),json!(vol));
+                if let Some(st)=self.state.get_mut(key){st.last=*vol}
+            }
+        }
+        if next!=*rules {
+            atomic(&store.path("audio_automation.json"),&next)?;
+            *rules=next;
+        }
+        Ok(())
+    }
     pub fn update(
         &mut self,
         rows: &[Row],
@@ -153,12 +170,25 @@ impl Duck {
     ) -> Result<Vec<Action>> {
         let mut commands = vec![];
         let mut journal = rules["recovery"].as_object().cloned().unwrap_or_default();
+        self.missing.retain(|k,_|journal.contains_key(k) && !rows.iter().any(|r|&r.key==k));
+        for key in journal.keys().filter(|k|!rows.iter().any(|r|&r.key==*k)){
+            self.missing.entry(key.clone()).or_insert(now);
+        }
+        let mut missing:Vec<_>=self.missing.iter().map(|(k,t)|(*t,k.clone())).collect();
+        missing.sort_unstable();
+        let excess=missing.len().saturating_sub(256);
+        for (index,(since,key)) in missing.into_iter().enumerate(){
+            if index<excess || now.saturating_sub(since)>=30000{
+                journal.remove(&key);
+                self.missing.remove(&key);
+            }
+        }
         self.state.retain(|k, _| rows.iter().any(|r| r.key == *k));
         for r in rows.iter().filter(|r| r.kind == 3) {
             if !self.state.contains_key(&r.key) {
                 if let Some(old) = journal.get(&r.key) {
-                    if old["last_applied_volume"] == r.volume {
-                        if let Some(v) = old["baseline_volume"].as_u64() {
+                    if old["last_applied_volume"] == r.volume || old["pending_volume"]==r.volume {
+                        if let Some(v) = old["baseline_volume"].as_u64().filter(|&n|n!=u64::from(r.volume)) {
                             commands.push(Action::Level(
                                 r.key.clone(),
                                 Some(v.min(100) as u8),
@@ -238,8 +268,8 @@ impl Duck {
             if r.volume == vol {
                 continue;
             }
-            st.last = vol;
-            journal.insert(r.key.clone(),json!({"name":r.name,"baseline_volume":st.base,"baseline_muted":r.muted,"last_applied_volume":vol}));
+            // Write ahead for crash recovery. Only mark a level applied after Windows confirms it.
+            journal.insert(r.key.clone(),json!({"name":r.name,"baseline_volume":st.base,"baseline_muted":r.muted,"last_applied_volume":st.last,"pending_volume":vol}));
             commands.push(Action::Level(r.key.clone(), Some(vol), None));
         }
         let updated = Value::Object(journal);

@@ -48,7 +48,7 @@ $iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 
 if (!(Test-Path $iscc)) { choco install innosetup --no-progress -y }
 & $iscc /Qp installer.iss
 if ($LASTEXITCODE) {throw "Inno Setup failed"}
-$setup = Start-Process "dist/$installer" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log' -Wait -PassThru
+$setup = Start-Process "dist/$installer" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LAUNCH=0 /LOG=install.log' -Wait -PassThru
 if ($setup.ExitCode) {throw "Installer returned $($setup.ExitCode)"}
 $dir = "$env:LOCALAPPDATA\Programs\VuNMix-Rust"
 if ((Get-FileHash "$dir\VuNMix.exe").Hash -ne (Get-FileHash $exe).Hash) {throw "Installed executable mismatch"}

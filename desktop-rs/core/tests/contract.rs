@@ -165,7 +165,7 @@ fn default_is_explicit() {
     s.sync(&r, None, true);
     assert_eq!(
         s.intent(&r, 9, &[129, 40]),
-        Some(Action::Default("1".into()))
+        Some(Action::LevelAndDefault("1".into(),40,false))
     );
 }
 #[test]
@@ -230,7 +230,7 @@ fn config_migration_idempotent() {
     let mut cfg = store.config().unwrap();
     assert_eq!(cfg.settings.clock_style, 15);
     assert_eq!(cfg.com_port, "COM4");
-    assert!(!cfg.run_on_startup && !cfg.auto_update_enabled && !cfg.auto_firmware_update_enabled);
+    assert!(cfg.run_on_startup && cfg.auto_update_enabled && !cfg.auto_firmware_update_enabled);
     assert_eq!(
         std::fs::read(store.path("config.json.pre-rust")).unwrap(),
         data
@@ -256,6 +256,9 @@ fn duck_restore_preserves_manual_mute() {
         d.update(&r, &mut rules, 0, &store, false).unwrap(),
         vec![Action::Level("4".into(), Some(35), None)]
     );
+    assert_eq!(rules["recovery"]["4"]["last_applied_volume"],70);
+    d.confirm(&mut rules,&store,&[("4".into(),Some(35))]).unwrap();
+    assert_eq!(rules["recovery"]["4"]["last_applied_volume"],35);
     r[3].volume = 35;
     assert_eq!(
         Duck::default()
