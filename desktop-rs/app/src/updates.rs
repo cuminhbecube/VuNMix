@@ -346,7 +346,9 @@ pub fn background(b: Bus) {
             (d.cfg.clone(), d.fw)
         };
         if sec >= next && cfg.auto_update_enabled {
-            if b.get().update.busy{next=sec+10;}else{
+            if b.get().update.busy {
+                next = sec + 10;
+            } else {
                 start(&b, Task::Check);
                 next = sec + 6 * 3600
             }
@@ -550,25 +552,32 @@ fn separate_desktop_and_firmware_versions() {
 }
 
 #[test]
-fn changed_usb_epoch_cancels_confirmation(){
+fn changed_usb_epoch_cancels_confirmation() {
     use crate::runtime::Runtime;
     use vunmix_core::config::Store;
-    let root=std::env::temp_dir().join(format!("target-061-{}",std::process::id())).join("app");
+    let root = std::env::temp_dir()
+        .join(format!("target-061-{}", std::process::id()))
+        .join("app");
     fs::create_dir_all(&root).unwrap();
-    let rt=Runtime::start(Store(root),true).unwrap();
-    let b=&rt.bus;
-    b.get().port=Some(Port{name:"COM7".into(),serial:"board-A".into(),known:true});
-    let selected=target(b,false).unwrap();
+    let rt = Runtime::start(Store(root), true).unwrap();
+    let b = &rt.bus;
+    b.get().port = Some(Port {
+        name: "COM7".into(),
+        serial: "board-A".into(),
+        known: true,
+    });
+    let selected = target(b, false).unwrap();
     selected.validate(b).unwrap();
-    b.generation.fetch_add(1,std::sync::atomic::Ordering::AcqRel);
+    b.generation
+        .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     assert!(selected.validate(b).is_err());
-    let selected=target(b,false).unwrap();
-    b.get().port.as_mut().unwrap().serial="board-B".into();
+    let selected = target(b, false).unwrap();
+    b.get().port.as_mut().unwrap().serial = "board-B".into();
     assert!(selected.validate(b).is_err());
-    b.get().update.automatic=true;
-    b.get().cfg.auto_firmware_update_enabled=true;
+    b.get().update.automatic = true;
+    b.get().cfg.auto_firmware_update_enabled = true;
     check_automatic(b).unwrap();
-    b.get().update.cancel=true;
+    b.get().update.cancel = true;
     assert!(check_automatic(b).is_err());
     assert!(stub_failed("failed to upload stub"));
     assert!(!stub_failed("writing at 0x10000 failed to upload stub"));

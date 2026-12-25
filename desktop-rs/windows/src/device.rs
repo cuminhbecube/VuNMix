@@ -29,8 +29,12 @@ pub fn ports() -> Vec<Port> {
         .collect()
 }
 pub fn resolve(all: &[Port], prefer: &str, serial: &str) -> Option<Port> {
-    if all.is_empty() && serial.is_empty() && !prefer.is_empty(){
-        return Some(Port{name:prefer.into(),serial:String::new(),known:false});
+    if all.is_empty() && serial.is_empty() && !prefer.is_empty() {
+        return Some(Port {
+            name: prefer.into(),
+            serial: String::new(),
+            known: false,
+        });
     }
     if !serial.is_empty() {
         let mut matched = all.iter().filter(|p| p.serial == serial && p.known);
@@ -55,17 +59,37 @@ pub fn resolve(all: &[Port], prefer: &str, serial: &str) -> Option<Port> {
     }
 }
 // Windows device locations are only a reconnect hint, never a flash identity.
-pub fn location(port:&Port)->Option<String>{
-    use winreg::{enums::HKEY_LOCAL_MACHINE,RegKey};
-    if !port.known{return None}
-    let usb=RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SYSTEM\CurrentControlSet\Enum\USB").ok()?;
-    for name in usb.enum_keys().flatten().filter(|n|n.to_uppercase().starts_with("VID_303A&PID_")){
-        let Ok(group)=usb.open_subkey(name) else {continue};
-        for id in group.enum_keys().flatten(){
-            let Ok(instance)=group.open_subkey(id) else{continue};
-            let Ok(params)=instance.open_subkey("Device Parameters") else{continue};
-            if params.get_value::<String,_>("PortName").is_ok_and(|n|n.eq_ignore_ascii_case(&port.name)){
-                return instance.get_value::<String,_>("LocationInformation").ok().filter(|n|!n.is_empty());
+pub fn location(port: &Port) -> Option<String> {
+    use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
+    if !port.known {
+        return None;
+    }
+    let usb = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SYSTEM\CurrentControlSet\Enum\USB")
+        .ok()?;
+    for name in usb
+        .enum_keys()
+        .flatten()
+        .filter(|n| n.to_uppercase().starts_with("VID_303A&PID_"))
+    {
+        let Ok(group) = usb.open_subkey(name) else {
+            continue;
+        };
+        for id in group.enum_keys().flatten() {
+            let Ok(instance) = group.open_subkey(id) else {
+                continue;
+            };
+            let Ok(params) = instance.open_subkey("Device Parameters") else {
+                continue;
+            };
+            if params
+                .get_value::<String, _>("PortName")
+                .is_ok_and(|n| n.eq_ignore_ascii_case(&port.name))
+            {
+                return instance
+                    .get_value::<String, _>("LocationInformation")
+                    .ok()
+                    .filter(|n| !n.is_empty());
             }
         }
     }
@@ -77,13 +101,26 @@ pub struct Usb {
     parser: Parser,
 }
 impl Usb {
-    pub fn connect(prefer: &str, serial: &str,location_hint:&str) -> Result<Self> {
-        let list=ports();
-        let hinted=if serial.is_empty() && !location_hint.is_empty() && !list.iter().any(|p|p.known && p.name.eq_ignore_ascii_case(prefer)){
-            let mut candidates=list.iter().filter(|p|p.known && p.serial.is_empty() && location(p).as_deref()==Some(location_hint));
-            match (candidates.next(),candidates.next()){(Some(p),None)=>Some(p.clone()),_=>None}
-        }else{None};
-        let port = hinted.or_else(||resolve(&list, prefer,serial))
+    pub fn connect(prefer: &str, serial: &str, location_hint: &str) -> Result<Self> {
+        let list = ports();
+        let hinted = if serial.is_empty()
+            && !location_hint.is_empty()
+            && !list
+                .iter()
+                .any(|p| p.known && p.name.eq_ignore_ascii_case(prefer))
+        {
+            let mut candidates = list.iter().filter(|p| {
+                p.known && p.serial.is_empty() && location(p).as_deref() == Some(location_hint)
+            });
+            match (candidates.next(), candidates.next()) {
+                (Some(p), None) => Some(p.clone()),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let port = hinted
+            .or_else(|| resolve(&list, prefer, serial))
             .context("Waiting for VuNMix · check USB or choose COM")?;
         let mut handle = serialport::new(&port.name, 115200)
             .timeout(Duration::from_millis(120))
@@ -163,8 +200,8 @@ fn stale_port_does_not_override_usb_identity() {
 }
 
 #[test]
-fn manual_port_is_handshake_only_when_enumeration_fails(){
-    let p=resolve(&[],"COM17","").unwrap();
-    assert!(!p.known && p.name=="COM17");
-    assert!(resolve(&[],"COM17","remembered").is_none());
+fn manual_port_is_handshake_only_when_enumeration_fails() {
+    let p = resolve(&[], "COM17", "").unwrap();
+    assert!(!p.known && p.name == "COM17");
+    assert!(resolve(&[], "COM17", "remembered").is_none());
 }

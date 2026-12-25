@@ -1,5 +1,6 @@
 use super::*;
 use crate::runtime::Runtime;
+use anyhow::Context;
 use std::sync::mpsc;
 use vunmix_core::config::Store;
 struct Peer {
@@ -152,10 +153,11 @@ fn post_knob_change_delivered_after_device_suppression() {
 }
 
 #[test]
-fn protocol_mismatch_never_sends_settings(){
-    let (rt,mut peer)=start("protocol");
-    peer.inbox.push_back(vec![Packet(TEST,b"0.4.2;P=2".to_vec())]);
-    let e=handshake(&rt.bus,&mut peer).unwrap_err();
-    assert_eq!(e.downcast_ref::<Incompatible>().unwrap().0,[0,4,2]);
-    assert!(peer.log.iter().all(|p|p.0==TEST));
+fn protocol_mismatch_never_sends_settings() {
+    let (rt, mut peer) = start("protocol");
+    peer.inbox
+        .push_back(vec![Packet(TEST, b"0.4.2;P=2".to_vec())]);
+    let e = handshake(&rt.bus, &mut peer).unwrap_err();
+    assert_eq!(e.downcast_ref::<Incompatible>().unwrap().0, [0, 4, 2]);
+    assert!(peer.log.iter().all(|p| p.0 == TEST));
 }

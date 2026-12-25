@@ -92,7 +92,10 @@ impl Bus {
     }
     pub fn save(&self, cfg: Config) -> Result<()> {
         cfg.validate()?;
-        anyhow::ensure!(self.get().recovery_warning.is_empty(),"Confirm recovered settings first");
+        anyhow::ensure!(
+            self.get().recovery_warning.is_empty(),
+            "Confirm recovered settings first"
+        );
         let prev = self.get().cfg.clone();
         if cfg.run_on_startup != prev.run_on_startup {
             host::startup(cfg.run_on_startup)?
@@ -124,12 +127,15 @@ impl Bus {
         atomic(&self.store.path("audio_automation.json"), &d.rules)?;
         d.recovery_warning.clear();
         d.notice = "Recovered settings saved · originals in backups".into();
-        let _=self.device.send(Device::Settings);
+        let _ = self.device.send(Device::Settings);
         Ok(())
     }
     pub fn toggle(&self, key: &str) -> Result<()> {
         let mut state = self.get();
-        anyhow::ensure!(state.recovery_warning.is_empty(),"Confirm recovered settings first");
+        anyhow::ensure!(
+            state.recovery_warning.is_empty(),
+            "Confirm recovered settings first"
+        );
         let (doc, name) = if matches!(key, "routing_enabled" | "ducking_enabled") {
             (&mut state.rules, "audio_automation.json")
         } else {
@@ -219,7 +225,9 @@ impl Runtime {
             media,
             obs,
         };
-        if !bus.get().recovery_warning.is_empty(){log::warn!("Review recovery copies before enabling automatic actions");}
+        if !bus.get().recovery_warning.is_empty() {
+            log::warn!("Review recovery copies before enabling automatic actions");
+        }
         let mut workers = vec![];
         if !offline {
             let b = bus.clone();
@@ -273,7 +281,10 @@ fn command(b: &Bus, m: &mut Mixer, cmd: Audio) -> Result<()> {
             }
         }
         Audio::Profile(name) => {
-            anyhow::ensure!(b.get().recovery_warning.is_empty(),"Confirm recovered settings first");
+            anyhow::ensure!(
+                b.get().recovery_warning.is_empty(),
+                "Confirm recovered settings first"
+            );
             let p = b.get().profiles["profiles"]
                 .get(&name)
                 .context("Profile missing")?
@@ -287,7 +298,10 @@ fn command(b: &Bus, m: &mut Mixer, cmd: Audio) -> Result<()> {
             d.notice = format!("Profile applied · {name}")
         }
         Audio::Capture(name) => {
-            anyhow::ensure!(b.get().recovery_warning.is_empty(),"Confirm recovered settings first");
+            anyhow::ensure!(
+                b.get().recovery_warning.is_empty(),
+                "Confirm recovered settings first"
+            );
             let mut d = b.get();
             let mut captured = capture(&m.rows);
             if let Some(t) = d.profiles["profiles"]
@@ -301,7 +315,10 @@ fn command(b: &Bus, m: &mut Mixer, cmd: Audio) -> Result<()> {
             d.notice = format!("Profile saved · {name}")
         }
         Audio::Reload => {
-            anyhow::ensure!(b.get().recovery_warning.is_empty(),"Confirm recovered settings first or restart after editing the original");
+            anyhow::ensure!(
+                b.get().recovery_warning.is_empty(),
+                "Confirm recovered settings first or restart after editing the original"
+            );
             let p = b.store.doc("profiles.json", PROFILES, "profiles")?;
             let r = b
                 .store

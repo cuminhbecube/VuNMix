@@ -2,7 +2,7 @@ use crate::{
     runtime::{Audio, Bus, Device},
     updates,
 };
-use anyhow::{ensure, Context, Result};
+use anyhow::{ensure, Result};
 use chrono::{Local, Timelike};
 use std::{
     collections::VecDeque,
@@ -58,34 +58,54 @@ fn batch(usb: &mut impl Link, packets: Vec<Packet>) -> Result<()> {
     }
     Ok(())
 }
-fn identity(b: &Bus) -> (String,String) {
+fn identity(b: &Bus) -> (String, String) {
     let path = b.store.path("device_identity.json");
     let old = b.store.0.parent().unwrap().join("device_identity.json");
     let data = std::fs::read(path)
         .or_else(|_| std::fs::read(old))
         .unwrap_or_default();
-    let v=serde_json::from_slice::<serde_json::Value>(&data).unwrap_or_default();
-    (v["serial_number"].as_str().unwrap_or_default().into(),v["location"].as_str().unwrap_or_default().into())
+    let v = serde_json::from_slice::<serde_json::Value>(&data).unwrap_or_default();
+    (
+        v["serial_number"].as_str().unwrap_or_default().into(),
+        v["location"].as_str().unwrap_or_default().into(),
+    )
 }
 #[derive(Debug)]
-struct Incompatible([u32;3]);
-impl std::fmt::Display for Incompatible{
-    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{write!(f,"Unsupported protocol · firmware {}",updates::display(self.0))}
-}
-impl std::error::Error for Incompatible{}
-fn update_only(b:&Bus,port:&device::Port,fw:[u32;3],rx:&Receiver<Device>)->Result<Option<updates::Image>>{
-    {
-        let mut d=b.get();
-        d.port=Some(port.clone());
-        d.link=format!("{} · {} · firmware update only",port.name,updates::display(fw));
-        if d.update.expected.take().is_some(){d.update.finish("Unsupported protocol after reboot")}
+struct Incompatible([u32; 3]);
+impl std::fmt::Display for Incompatible {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Unsupported protocol · firmware {}",
+            updates::display(self.0)
+        )
     }
-    while !b.quit() && device::ports().contains(port){
-        match rx.recv_timeout(Duration::from_millis(450)){
-            Ok(Device::Reconnect)=>break,
-            Ok(Device::Flash(img)) if &img.port==port =>return Ok(Some(img)),
-            Ok(Device::Flash(_))=>b.get().update.finish("Board changed"),
-            _=>()
+}
+impl std::error::Error for Incompatible {}
+fn update_only(
+    b: &Bus,
+    port: &device::Port,
+    fw: [u32; 3],
+    rx: &Receiver<Device>,
+) -> Result<Option<updates::Image>> {
+    {
+        let mut d = b.get();
+        d.port = Some(port.clone());
+        d.link = format!(
+            "{} · {} · firmware update only",
+            port.name,
+            updates::display(fw)
+        );
+        if d.update.expected.take().is_some() {
+            d.update.finish("Unsupported protocol after reboot")
+        }
+    }
+    while !b.quit() && device::ports().contains(port) {
+        match rx.recv_timeout(Duration::from_millis(450)) {
+            Ok(Device::Reconnect) => break,
+            Ok(Device::Flash(img)) if &img.port == port => return Ok(Some(img)),
+            Ok(Device::Flash(_)) => b.get().update.finish("Board changed"),
+            _ => (),
         }
     }
     Ok(None)
@@ -98,9 +118,18 @@ fn handshake(b: &Bus, usb: &mut impl Link) -> Result<[u32; 3]> {
         while t.elapsed().as_millis() < 850 && !b.quit() {
             for p in usb.poll()? {
                 if p.0 == TEST {
-                    if let Some(v)=greeting(&p.1){return Ok(v)}
-                    if let Ok(s)=std::str::from_utf8(&p.1){
-                        if let Some(v)=vunmix_core::version(s.trim_end_matches(char::from(0)).split(';').next().unwrap_or("")){return Err(Incompatible(v).into())}
+                    if let Some(v) = greeting(&p.1) {
+                        return Ok(v);
+                    }
+                    if let Ok(s) = std::str::from_utf8(&p.1) {
+                        if let Some(v) = vunmix_core::version(
+                            s.trim_end_matches(char::from(0))
+                                .split(';')
+                                .next()
+                                .unwrap_or(""),
+                        ) {
+                            return Err(Incompatible(v).into());
+                        }
                     }
                     anyhow::bail!("Firmware protocol mismatch");
                 }
@@ -112,8 +141,8 @@ fn handshake(b: &Bus, usb: &mut impl Link) -> Result<[u32; 3]> {
 }
 fn configure(b: &Bus, usb: &mut impl Link, fw: [u32; 3], theme: &mut Theme) -> Result<()> {
     let cfg = b.get().cfg.clone();
-    if !b.get().recovery_warning.is_empty(){
-        theme.sync(fw,None);
+    if !b.get().recovery_warning.is_empty() {
+        theme.sync(fw, None);
         return Ok(());
     }
     usb.send(Packet(SETTINGS, cfg.settings.pack(fw)))?;
@@ -351,32 +380,37 @@ fn expire_verification(b: &Bus, deadline: &mut Option<Instant>) {
     }
 }
 pub fn run(b: Bus, rx: Receiver<Device>) {
-    let (mut serial,mut location) = identity(&b);
+    let (mut serial, mut location) = identity(&b);
     let mut prefer = b.get().cfg.com_port.clone();
     let mut deadline = None;
     while !b.quit() {
         expire_verification(&b, &mut deadline);
         let cfg = b.get().cfg.clone();
         if prefer != cfg.com_port {
-            serial.clear();location.clear();
+            serial.clear();
+            location.clear();
             prefer = cfg.com_port.clone()
         }
         let ports = device::ports();
         b.get().ports = ports.iter().map(|p| p.name.clone()).collect();
         let result = (|| -> Result<Option<updates::Image>> {
-            let mut usb = Usb::connect(&prefer, &serial,&location)?;
-            let fw = match handshake(&b,&mut usb){
-                Ok(fw)=>fw,
-                Err(e)=>{
-                    if let Some(v)=e.downcast_ref::<Incompatible>(){
-                        if usb.port.known && !usb.port.serial.is_empty() && (usb.port.serial==serial || usb.port.name.eq_ignore_ascii_case(&prefer)){
-                            return update_only(&b,&usb.port,v.0,&rx)
+            let mut usb = Usb::connect(&prefer, &serial, &location)?;
+            let fw = match handshake(&b, &mut usb) {
+                Ok(fw) => fw,
+                Err(e) => {
+                    if let Some(v) = e.downcast_ref::<Incompatible>() {
+                        if usb.port.known
+                            && !usb.port.serial.is_empty()
+                            && (usb.port.serial == serial
+                                || usb.port.name.eq_ignore_ascii_case(&prefer))
+                        {
+                            return update_only(&b, &usb.port, v.0, &rx);
                         }
                     }
-                    return Err(e)
+                    return Err(e);
                 }
             };
-            location=device::location(&usb.port).unwrap_or_default();
+            location = device::location(&usb.port).unwrap_or_default();
             if !usb.port.serial.is_empty() {
                 serial = usb.port.serial.clone()
             }
@@ -419,7 +453,8 @@ pub fn run(b: Bus, rx: Receiver<Device>) {
             if let Ok(msg) = rx.recv_timeout(Duration::from_millis(100)) {
                 match msg {
                     Device::Reconnect => {
-                        serial.clear();location.clear();
+                        serial.clear();
+                        location.clear();
                         break;
                     }
                     Device::Flash(img) if img.recovery => {
