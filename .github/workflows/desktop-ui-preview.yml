@@ -25,8 +25,8 @@ jobs:
           cache: pip
           cache-dependency-path: desktop/requirements.txt
       - run: python -m pip install -r desktop/requirements.txt
-      - run: python desktop/tools/capture_control_center.py --version 0.5.3 --sizes 1024x720 --output previous
-      - run: python desktop/tools/capture_control_center.py --version 0.5.3 --sizes 1024x720 --connected --output previous-demo
+      - run: python desktop/tools/capture_control_center.py --version 0.5.3 --sizes 1024x640 --output previous
+      - run: python desktop/tools/capture_control_center.py --version 0.5.3 --sizes 1024x640 --connected --output previous-demo
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,6 +79,7 @@ jobs:
           name: review
           path: desktop-rs/captures/*/*.png
           if-no-files-found: error
+      - run: python core/tests/ui_layout.py
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Start Windows Core Audio and fetch unchanged test fixture
         run: |
@@ -91,5 +92,13 @@ jobs:
         env:
           VUNMIX_PREVIEWS: ${{ github.workspace }}/desktop-rs/previews
       - run: python core/tests/previews.py
+      - name: Exercise portable, installer and uninstall locally on the runner
+        run: ./package.ps1
+      - run: python core/tests/screens.py
+      - run: python core/tests/imports.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installed-windows-ui
+          path: desktop-rs/screens/*.png
       - if: failure()
         run: Get-Content "$env:LOCALAPPDATA/VuNMix/rust-preview/vunmix.log" -Tail 25 -ErrorAction SilentlyContinue

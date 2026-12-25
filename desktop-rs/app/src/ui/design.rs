@@ -1,7 +1,7 @@
 //! Shared visual language for the Windows control center.
 use eframe::egui::{Frame, *};
 pub(super) const ICONS: [&str; 6] = [
-    "\u{e80f}", "\u{e9e9}", "\u{e823}", "\u{e8f1}", "\u{e895}", "\u{e713}",
+    "\u{e80f}", "\u{e9e9}", "\u{e823}", "\u{e975}", "\u{e895}", "\u{e713}",
 ];
 pub(super) const OUTPUT: &str = "\u{e767}";
 pub(super) const INPUT: &str = "\u{e720}";
@@ -176,13 +176,14 @@ pub(super) fn single(ui: &mut Ui, text: RichText, tip: &str, width: f32) {
         vec2(width.max(8.), 22.),
         Layout::left_to_right(Align::Center),
         |ui| {
+            ui.set_min_width(width.max(8.));
             ui.add(Label::new(text).truncate()).on_hover_text(tip);
         },
     );
 }
 pub(super) fn chip(ui: &mut Ui, s: &str, selected: bool) -> bool {
     let mut b = Button::new(title(s, 13.5).color(if selected { accent(ui) } else { subtle(ui) }))
-        .selected(selected)
+        .selected(selected).corner_radius(7)
         .min_size(vec2(0., 30.));
     if selected {
         b = b
