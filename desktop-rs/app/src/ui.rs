@@ -20,71 +20,18 @@ const NAV: [&str; 6] = [
     "Overview", "Audio", "Clock", "Device", "Updates", "Settings",
 ];
 const NAV_TAG: [&str; 6] = [
-    "Status and live controls",
-    "Control Windows audio sources",
+    "Audio, playback and device status",
+    "Windows mixer, profiles and streaming",
     "Standby clock · 16 styles",
-    "Configure your VuNMix",
+    "Display, lighting and hardware controls",
     "Desktop and device versions",
     "Windows preferences",
 ];
 const MODES: [&str; 4] = ["Output", "Input", "Applications", "Game Mixer"];
 const COLORS: [&str; 3] = ["Graphite", "Light", "High contrast"];
-fn rgb(v: u32) -> Color32 {
-    Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
-}
-fn accent(ui: &Ui) -> Color32 {
-    if ui.visuals().dark_mode {
-        rgb(0x87c5ff)
-    } else {
-        rgb(0x005eaa)
-    }
-}
-fn card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    let fill = if ui.visuals().panel_fill == Color32::BLACK {
-        Color32::BLACK
-    } else if ui.visuals().dark_mode {
-        rgb(0x22262d)
-    } else {
-        Color32::WHITE
-    };
-    Frame::new()
-        .fill(fill)
-        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-        .corner_radius(12)
-        .inner_margin(14)
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            body(ui)
-        });
-}
-fn heading(ui: &mut Ui, s: &str) {
-    ui.label(RichText::new(s).size(16.).strong());
-    ui.add_space(4.);
-}
-fn chip(ui: &mut Ui, s: &str, selected: bool) -> bool {
-    ui.add(
-        Button::new(RichText::new(s).size(14.))
-            .selected(selected)
-            .min_size(vec2(0., 29.)),
-    )
-    .clicked()
-}
-fn action(ui: &mut Ui, title: &str) -> bool {
-    ui.add(
-        Button::new(
-            RichText::new(title)
-                .strong()
-                .color(if ui.visuals().dark_mode {
-                    Color32::BLACK
-                } else {
-                    Color32::WHITE
-                }),
-        )
-        .fill(accent(ui))
-        .min_size(vec2(104., 31.)),
-    )
-    .clicked()
-}
+mod design;
+mod review;
+use design::*;
 fn meter(ui: &mut Ui, row: &Row) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.), Sense::hover());
     for (channel, peak) in row.peak.iter().enumerate() {
@@ -115,45 +62,6 @@ fn meter(ui: &mut Ui, row: &Row) {
         }
     }
 }
-fn theme(ctx: &Context, name: &str) {
-    let dark = name != "Light";
-    let hc = name == "High contrast";
-    let mode = if dark { Theme::Dark } else { Theme::Light };
-    ctx.set_theme(mode);
-    let mut style = (*ctx.style_of(mode)).clone();
-    let mut v = if dark {
-        Visuals::dark()
-    } else {
-        Visuals::light()
-    };
-    v.panel_fill = if hc {
-        Color32::BLACK
-    } else if dark {
-        rgb(0x16191e)
-    } else {
-        rgb(0xf1f4f8)
-    };
-    v.window_fill = v.panel_fill;
-    v.selection.bg_fill = if dark { rgb(0x254975) } else { rgb(0xd5e9ff) };
-    v.selection.stroke = Stroke::new(1.0_f32, if dark { rgb(0xa0d5ff) } else { rgb(0x005eaa) });
-    v.widgets.noninteractive.fg_stroke.color = if dark { rgb(0xdce3ed) } else { rgb(0x1a2332) };
-    v.widgets.inactive.bg_fill = if dark { rgb(0x323944) } else { rgb(0xe5eaf2) };
-    if hc {
-        v.override_text_color = Some(Color32::WHITE);
-        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, Color32::WHITE);
-        v.selection.bg_fill = rgb(0x004190)
-    }
-    style.visuals = v;
-    style.spacing.item_spacing = vec2(9., 9.);
-    style.spacing.button_padding = vec2(10., 6.);
-    style
-        .text_styles
-        .insert(TextStyle::Body, FontId::proportional(14.));
-    style
-        .text_styles
-        .insert(TextStyle::Button, FontId::proportional(14.));
-    ctx.set_style_of(mode, style);
-}
 struct Control {
     rt: Runtime,
     tray: Tray,
@@ -163,6 +71,7 @@ struct Control {
     app_icons: HashMap<String, TextureHandle>,
     thumbs: HashMap<(bool, usize, usize), TextureHandle>,
     page: usize,
+    audio_page: usize,
     mode: usize,
     scene: usize,
     sub: usize,
@@ -195,18 +104,7 @@ impl Control {
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let d = rt.bus.get().clone();
         let ctx = &cc.egui_ctx;
-        let mut fonts = FontDefinitions::default();
-        if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") {
-            fonts
-                .font_data
-                .insert("Segoe".into(), FontData::from_owned(bytes).into());
-            fonts
-                .families
-                .entry(FontFamily::Proportional)
-                .or_default()
-                .insert(0, "Segoe".into());
-        }
-        ctx.set_fonts(fonts);
+        fonts(ctx);
         theme(ctx, &d.cfg.desktop_palette);
         let im = image::load_from_memory(LOGO)?
             .resize_exact(96, 96, image::imageops::FilterType::Lanczos3)
@@ -228,6 +126,7 @@ impl Control {
             thumbs: HashMap::new(),
             app_icons: HashMap::new(),
             page: 0,
+            audio_page: 0,
             mode: 0,
             scene: 0,
             sub: 0,
@@ -283,6 +182,11 @@ impl Control {
     fn row(&mut self, ui: &mut Ui, r: &Row, tag: &str, full: bool) {
         let bus = &self.rt.bus;
         ui.push_id((&r.key, tag), |ui| {
+            ui.spacing_mut().item_spacing.y=3.;
+            let (symbol,c)=match r.kind{1=>(OUTPUT,accent(ui)),2=>(INPUT,mint(ui)),_=>(APPS,purple(ui))};
+            ui.visuals_mut().selection.bg_fill=c;
+            
+            
             ui.horizontal(|ui| {
                 if let Some(icon) = r.image.as_ref().filter(|v| v.len() == 512) {
                     let image = self.app_icons.entry(r.key.clone()).or_insert_with(|| {
@@ -303,19 +207,15 @@ impl Control {
                             TextureOptions::LINEAR,
                         )
                     });
-                    ui.image((image.id(), vec2(16., 16.)));
-                }
-                if !tag.is_empty() {
-                    ui.colored_label(accent(ui), tag);
-                }
-                ui.add_sized(
-                    [ui.available_width() - 115., 23.],
-                    Label::new(RichText::new(&r.name).strong()).truncate(),
-                )
-                .on_hover_text(&r.name);
+                    ui.image((image.id(),vec2(16.,16.)));
+                }else {glyph(ui,symbol,c,16.)}
+                if !tag.is_empty(){ui.label(title(tag,13.).color(c));}
+                let reserve=if !full{0.}else if r.kind==3||r.default{72.}else{108.};
+                single(ui,title(&r.name,14.),&r.name,ui.available_width()-reserve);
+                if !full{return}
                 if r.kind != 3 {
                     if r.default {
-                        ui.colored_label(accent(ui), "Default");
+                        ui.label(title("Default",13.).color(c));
                     } else if ui.small_button("Set default").clicked() {
                         let _ = bus
                             .audio
@@ -334,8 +234,9 @@ impl Control {
                 }
             });
             ui.horizontal(|ui| {
+                ui.visuals_mut().widgets.inactive.bg_fill=c;
                 let mut level = r.volume;
-                ui.spacing_mut().slider_width = (ui.available_width() - 136.).max(55.);
+                ui.spacing_mut().slider_width = (ui.available_width() - 141.).max(55.);
                 if ui
                     .add(Slider::new(&mut level, 0..=100).show_value(false))
                     .changed()
@@ -345,12 +246,10 @@ impl Control {
                         None,
                     ));
                 }
-                ui.monospace(format!("{level:>3}%"));
-                if ui
-                    .add(
-                        Button::new(if r.muted { "Unmute" } else { "Mute" })
-                            .min_size(vec2(68., 26.)),
-                    )
+                ui.add_sized([38.,24.],Label::new(title(format!("{level}%"),14.)));
+                let fg=if r.muted{warm(ui)}else{ui.visuals().text_color()};
+                if ui.add(Button::new(title(if r.muted{"Unmute"}else{"Mute"},13.).color(fg)).min_size(vec2(70.,26.))
+                   .fill(if r.muted{tint(ui,fg)}else{ui.visuals().faint_bg_color}))
                     .clicked()
                 {
                     let _ = bus.audio.send(Audio::Apply(
@@ -362,118 +261,150 @@ impl Control {
             meter(ui, r);
         });
     }
-    fn overview(&mut self, ui: &mut Ui, d: &Data) {
-        ui.columns(2, |cols| {
-            card(&mut cols[0], |ui| {
-                heading(ui, "Windows mixer");
-                for (k, name) in [(1, "Output"), (2, "Input")] {
-                    if let Some(row) = d.rows.iter().find(|r| r.kind == k && r.default) {
-                        self.row(ui, row, name, false)
-                    } else {
-                        ui.weak(format!("No default {name} device"));
-                    }
-                    ui.add_space(5.);
+    fn overview(&mut self,ui:&mut Ui,d:&Data){
+        ui.spacing_mut().item_spacing=vec2(14.,12.);
+        let port=d.port.as_ref().map(|p|p.name.as_str()).unwrap_or_else(||if d.fw.is_some(){d.link.as_str()}else{"Check USB"});
+        let version=d.fw.map(display).unwrap_or_else(||"Not detected".into());
+        let profile=d.profiles["active_profile"].as_str().filter(|s|!s.is_empty()).unwrap_or("Default");
+        let metrics=[
+            (USB,"Device",port,accent(ui),3),
+            (PC,"Firmware",&version,mint(ui),4),
+            (PROFILE,"Audio profile",profile,purple(ui),1),
+        ];
+        ui.columns(3,|cols|{
+            for (ui,(icon,label,value,col,dest)) in cols.iter_mut().zip(metrics){
+                let r=ui.scope(|ui|card(ui,|ui|{
+                    ui.horizontal(|ui|{
+                        tile(ui,icon,col,38.);
+                        ui.vertical(|ui|{
+                            ui.spacing_mut().item_spacing.y=0.;
+                            ui.label(RichText::new(label).size(12.5).color(subtle(ui)));
+                            single(ui,title(value,16.),value,ui.available_width());
+                        });
+                    });
+                })).response;
+                if ui.interact(r.rect,ui.id().with(label),Sense::click()).on_hover_cursor(CursorIcon::PointingHand).on_hover_text(if dest==3{"Device appearance"}else if dest==4{"Updates"}else{"Manage profiles"}).clicked(){
+                    self.page=dest;
+                    if dest==1{self.audio_page=1}
+                    if dest==3{self.sub=0}
                 }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(format!(
-                        "{} application sessions",
-                        d.rows.iter().filter(|r| r.kind == 3).count()
-                    ));
-                    if ui.button("Open mixer").clicked() {
-                        self.page = 1
-                    }
-                });
-            });
-            cols[0].add_space(5.);
-            card(&mut cols[0], |ui| {
-                heading(ui, "Now playing");
-                ui.add(
-                    Label::new(if d.track.title.is_empty() {
-                        "No active media"
-                    } else {
-                        &d.track.title
-                    })
-                    .truncate(),
-                );
-                if !d.track.artist.is_empty() {
-                    ui.weak(&d.track.artist);
-                }
-                if d.track.duration > 0 {
-                    ui.add(
-                        ProgressBar::new(d.track.pos as f32 / d.track.duration as f32)
-                            .desired_width(ui.available_width())
-                            .desired_height(4.),
-                    );
-                }
-                ui.horizontal_wrapped(|ui| {
-                    for (id, s) in [
-                        ("prev", "Previous"),
-                        ("play", if d.track.playing { "Pause" } else { "Play" }),
-                        ("skip", "Next"),
-                    ] {
-                        if ui.button(s).clicked() {
-                            tray::dispatch(&self.rt.bus, ui.ctx(), id)
+            }
+        });
+        let w=ui.available_width();
+        let side=(w*0.365).clamp(224.,335.);
+        let height=if w<650.{246.}else{274.};
+        ui.horizontal_top(|ui|{
+            ui.allocate_ui_with_layout(vec2(w-side-14.,height),Layout::top_down(Align::Min),|ui|{
+                card(ui,|ui|{
+                    ui.set_min_height(height);
+                    ui.horizontal(|ui|{
+                        heading(ui,"Audio mixer");
+                        ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                            if link(ui,"Open mixer  →"){self.audio_page=0;self.page=1}
+                        });
+                    });
+                    for (kind,label,icon,c) in [(1,"Output",OUTPUT,accent(ui)),(2,"Input",INPUT,mint(ui)),(3,"Apps",APPS,purple(ui))]{
+                        if kind>1{ui.separator();}
+                        let mut rows=d.rows.iter().filter(|r|r.kind==kind);
+                        let r=if kind==3{
+                            rows.clone().find(|r|d.selected.as_ref()==Some(&r.key)).or_else(||rows.next())
+                        }else{rows.find(|r|r.default)};
+                        if let Some(r)=r{
+                            self.row(ui,r,label,false)
+                        }else{
+                            ui.horizontal(|ui|{
+                                ui.set_min_height(if w<650.{48.}else{59.});
+                                tile(ui,icon,c,34.);
+                                let note=match kind{1=>"No default output",2=>"No default microphone",_=>"No active sessions"};
+                                ui.allocate_ui_with_layout(vec2(ui.available_width()-43.,40.),Layout::top_down(Align::Min),|ui|{
+                                    ui.spacing_mut().item_spacing.y=0.;
+                                    ui.label(title(label,14.5));
+                                    ui.label(RichText::new(note).color(subtle(ui)).size(13.));
+                                });
+                                if icon_button(ui,"\u{e76c}","View sources",false){
+                                    self.page=1;self.audio_page=0;self.mode=kind as usize-1;
+                                }
+                            });
                         }
                     }
                 });
             });
-            card(&mut cols[1], |ui| {
-                ui.horizontal(|ui| {
-                    heading(ui, "Standby");
-                    ui.weak(CLOCKS[self.draft.settings.clock_style as usize]);
-                });
-                let w = ui.available_width().min(310.);
-                let tex = self.texture(ui, true, self.draft.settings.clock_style as usize);
-                ui.vertical_centered(|ui| {
-                    if ui
-                        .add(
-                            Image::new((tex, vec2(w, w * 0.75)))
-                                .corner_radius(10)
-                                .sense(Sense::click()),
-                        )
-                        .clicked()
-                    {
-                        self.page = 2
-                    }
-                });
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Change clock").clicked() {
-                        self.page = 2
-                    }
-                    ui.weak(&d.weather);
+            ui.allocate_ui_with_layout(vec2(side,height),Layout::top_down(Align::Min),|ui|{
+                card(ui,|ui|{
+                    ui.set_min_height(height);
+                    ui.horizontal(|ui|{
+                        heading(ui,"Device clock");
+                        ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                            if link(ui,"Change"){self.page=2}
+                        });
+                    });
+                    let index=self.draft.settings.clock_style as usize;
+                    let tex=self.texture(ui,true,index);
+                    let pw=ui.available_width().min((height-78.)/0.75);
+                    ui.vertical_centered(|ui|{
+                        ui.add_space(((height-78.-pw*0.75)*0.5).max(0.));
+                        if ui.add(Image::new((tex,vec2(pw,pw*0.75))).corner_radius(10).sense(Sense::click())).on_hover_cursor(CursorIcon::PointingHand).clicked(){self.page=2}
+                        ui.label(title(CLOCKS[index],14.5));
+                    });
                 });
             });
-            cols[1].add_space(5.);
-            card(&mut cols[1], |ui| {
-                heading(ui, "Device");
-                ui.label(&d.link);
-                ui.weak(format!(
-                    "Firmware  {}    ·    App  {} MiB",
-                    d.fw.map(display).unwrap_or_else(|| "—".into()),
-                    host::mem_mb()
-                ));
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Reconnect").clicked() {
-                        let _ = self.rt.bus.device.send(Device::Reconnect);
+        });
+        self.media(ui,d);
+        ui.horizontal(|ui|{
+            ui.label(RichText::new(if d.obs.connected{"●   OBS connected"}else{"●   OBS offline"}).size(12.5).color(if d.obs.connected{mint(ui)}else{subtle(ui)}));
+            ui.separator();
+            ui.label(RichText::new(format!("App memory   {} MiB",host::mem_mb())).size(12.5).color(subtle(ui)));
+            ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                ui.label(RichText::new(&d.weather).size(12.5).color(subtle(ui)));
+            });
+        });
+    }
+    fn media(&mut self,ui:&mut Ui,d:&Data){
+        card(ui,|ui|{
+            ui.horizontal(|ui|{
+                let track=&d.track;
+                let c=purple(ui);
+                tile(ui,MUSIC,c,54.);
+                let width=ui.available_width()-155.;
+                ui.allocate_ui_with_layout(vec2(width,50.),Layout::top_down(Align::Min),|ui|{
+                    ui.spacing_mut().item_spacing.y=2.;
+                    let name=if track.title.is_empty(){"No media playing"}else{&track.title};
+                    let by=if track.title.is_empty(){"Start playback in a Windows app"}else if track.artist.is_empty(){&track.app}else{&track.artist};
+                    single(ui,title(name,16.),name,width);
+                    single(ui,RichText::new(by).size(13.).color(subtle(ui)),by,width);
+                    if track.duration>0{
+                        ui.add(ProgressBar::new(track.pos as f32/track.duration as f32).desired_width(width).desired_height(4.).fill(c));
                     }
-                    if ui.button("Appearance").clicked() {
-                        self.page = 3
-                    }
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                    for (id,icon,tip) in [
+                        ("skip","\u{e893}","Next"),
+                        ("play",if track.playing{"\u{e769}"}else{"\u{e768}"},if track.playing{"Pause"}else{"Play"}),
+                        ("prev","\u{e892}","Previous")
+                    ]{if icon_button(ui,icon,tip,id=="play"){tray::dispatch(&self.rt.bus,ui.ctx(),id)}}
                 });
             });
         });
     }
-    fn audio(&mut self, ui: &mut Ui, d: &Data) {
-        ui.horizontal_wrapped(|ui| {
-            for (n, s) in MODES.iter().enumerate() {
-                if chip(ui, s, self.mode == n) {
-                    self.mode = n
-                }
+    fn audio(&mut self,ui:&mut Ui,d:&Data){
+        tabs(ui,&["Mixer","Profiles","Media & OBS"],&mut self.audio_page);
+        match self.audio_page{
+            1=>self.profiles(ui,d),
+            2=>{self.media(ui,d);self.obs_controls(ui,d)},
+            _=>self.mixer(ui,d)
+        }
+    }
+    fn mixer(&mut self,ui:&mut Ui,d:&Data){
+        ui.horizontal_wrapped(|ui|{
+            for (n,label) in MODES.iter().enumerate(){
+                if chip(ui,label,self.mode==n){self.mode=n}
             }
+            ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                if link(ui,"Refresh audio"){let _=self.rt.bus.audio.send(Audio::Refresh);}
+            });
         });
         if !d.audio_error.is_empty() {
-            ui.colored_label(rgb(0xe57e56), &d.audio_error);
+            ui.colored_label(warm(ui), &d.audio_error);
         }
         let rows: Vec<_> = d
             .rows
@@ -481,14 +412,18 @@ impl Control {
             .filter(|r| r.kind == (self.mode + 1).min(3) as u8)
             .collect();
         if self.mode == 3 {
-            ui.weak("Choose Game A and Voice B on the device. Each fader controls its own Windows session.");
+            caption(ui,"Choose Game A and Voice B on the device. Each fader controls its own Windows session.");
         }
         if rows.is_empty() {
             card(ui, |ui| {
-                ui.label("No active sources in this group.");
-                if ui.button("Refresh devices").clicked() {
-                    let _ = self.rt.bus.audio.send(Audio::Refresh);
-                }
+                ui.add_space(18.);
+                ui.vertical_centered(|ui|{
+                    tile(ui,[OUTPUT,INPUT,APPS,ICONS[1]][self.mode],accent(ui),48.);
+                    heading(ui,["No output devices","No input devices","No active applications","No active game sessions"][self.mode]);
+                    caption(ui,if self.mode<2{"Connect an audio device or check Windows sound settings."}else{"Start playback in an app to see its volume controls here."});
+                    if action(ui,"Refresh devices"){let _=self.rt.bus.audio.send(Audio::Refresh);}
+                });
+                ui.add_space(22.);
             })
         }
         for r in rows {
@@ -503,7 +438,8 @@ impl Control {
             };
             card(ui, |ui| self.row(ui, r, label, true));
         }
-        ui.collapsing("Favorite apps · manage offline", |ui| {
+        card(ui,|ui|{
+            ui.collapsing("Favorite apps",|ui|{
             ui.horizontal_wrapped(|ui| {
                 ui.add(
                     TextEdit::singleline(&mut self.favorite)
@@ -535,10 +471,13 @@ impl Control {
                         .clicked()
                 });
             });
-            ui.weak("Save settings to apply the list.");
+            caption(ui,"Save settings to apply the list.");
+            });
         });
+    }
+    fn profiles(&mut self,ui:&mut Ui,d:&Data){
         card(ui, |ui| {
-            heading(ui, "Profiles");
+            section(ui,PROFILE,"Audio profiles");
             ui.horizontal_wrapped(|ui| {
                 for name in d.profiles["profiles"]
                     .as_object()
@@ -574,7 +513,9 @@ impl Control {
                     tray::dispatch(&self.rt.bus, ui.ctx(), "profiles")
                 }
             });
-            ui.separator();
+        });
+        card(ui,|ui|{
+            section(ui,ICONS[1],"Automation");
             ui.horizontal_wrapped(|ui| {
                 for (id, label) in tray::FLAGS {
                     let mut on = d.rules[id] == true || d.profiles[id] == true;
@@ -595,8 +536,11 @@ impl Control {
                 ui.label(&d.routing_error);
             }
         });
+    }
+    fn obs_controls(&mut self,ui:&mut Ui,d:&Data){
         card(ui, |ui| {
-            heading(ui, &d.obs.label());
+            section(ui,"\u{e714}", &d.obs.label());
+            if !d.obs.connected {caption(ui,"Open OBS Studio and enable its WebSocket server to use these controls.")}
             ui.add_enabled_ui(d.obs.connected, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (id, s) in [
@@ -660,9 +604,9 @@ impl Control {
                 if chip(ui, "Follow device", self.draft.device_theme_id.is_none()) {
                     self.draft.device_theme_id = None
                 }
-                ui.weak(&d.theme);
+                caption(ui,&d.theme);
             } else {
-                ui.weak("Live preview   ·   320 × 240");
+                caption(ui,"Live preview   ·   320 × 240");
             }
         });
         let start = *page * 8;
@@ -741,7 +685,7 @@ impl Control {
                 ui.add(
                     DragValue::new(&mut self.draft.settings.clock_standby_minutes).suffix(" min"),
                 );
-                ui.weak("0 disables standby clock");
+                caption(ui,"0 disables standby clock");
             });
         } else {
             ui.horizontal_wrapped(|ui| {
@@ -766,17 +710,11 @@ impl Control {
                 }
                 ui.label(&d.theme);
             });
-            ui.weak("The selection is sent when you save. Touch calibration stays on the device.");
+            caption(ui,"The selection is sent when you save. Touch calibration stays on the device.");
         }
     }
     fn device(&mut self, ui: &mut Ui, d: &Data) {
-        ui.horizontal_wrapped(|ui| {
-            for (i, s) in ["Appearance", "LED & controls"].iter().enumerate() {
-                if chip(ui, s, self.sub == i) {
-                    self.sub = i
-                }
-            }
-        });
+        tabs(ui,&["Appearance","LED & controls"],&mut self.sub);
         if self.sub == 0 {
             self.gallery(ui, d, false);
             return;
@@ -784,7 +722,7 @@ impl Control {
         let s = &mut self.draft.settings;
         let old = s.led();
         card(ui, |ui| {
-            heading(ui, "Light bar");
+            section(ui,"\u{e706}","Light bar");
             ui.horizontal_wrapped(|ui| {
                 ui.label("Standby effect");
                 ComboBox::from_id_salt("led")
@@ -807,7 +745,7 @@ impl Control {
                     ui.color_edit_button_srgb(color);
                 }
             });
-            ui.weak("Color and brightness preview lasts 10 seconds on firmware 0.5.1 or newer.");
+            caption(ui,"Color and brightness preview lasts 10 seconds on firmware 0.5.1 or newer.");
         });
         if old != s.led() && d.fw.is_some_and(|v| v >= [0, 5, 1]) {
             let generation = self.rt.bus.epoch();
@@ -815,7 +753,7 @@ impl Control {
             self.preview = Some((generation, Instant::now()))
         }
         card(ui, |ui| {
-            heading(ui, "Controls and sleep");
+            section(ui,ICONS[5],"Controls and sleep");
             ui.add(
                 Slider::new(&mut s.acceleration_percentage, 0..=100)
                     .suffix("%")
@@ -833,12 +771,12 @@ impl Control {
             });
             ui.separator();
             ui.label("Calibrate touch on VuNMix");
-            ui.weak("On firmware 0.5.3, hold M for 3 seconds, release and tap the five targets. The calibration is kept on the board.");
+            caption(ui,"On firmware 0.5.3, hold M for 3 seconds, release and tap the five targets. The calibration is kept on the board.");
         });
     }
     fn settings(&mut self, ui: &mut Ui, d: &Data) {
         card(ui, |ui| {
-            heading(ui, "Desktop colors");
+            section(ui,"\u{e790}","Desktop colors");
             ui.horizontal_wrapped(|ui| {
                 for name in COLORS {
                     if chip(ui, name, self.draft.desktop_palette == name) {
@@ -853,7 +791,7 @@ impl Control {
             );
         });
         card(ui, |ui| {
-            heading(ui, "USB connection");
+            section(ui,USB,"USB connection");
             ui.horizontal_wrapped(|ui| {
                 ui.label("Preferred port");
                 ui.add(
@@ -881,7 +819,7 @@ impl Control {
             ui.label(&d.link);
         });
         card(ui, |ui| {
-            heading(ui, "Update preferences");
+            section(ui,ICONS[4],"Update preferences");
             ui.checkbox(
                 &mut self.draft.auto_update_enabled,
                 "Check for new desktop versions",
@@ -890,10 +828,10 @@ impl Control {
                 &mut self.draft.auto_firmware_update_enabled,
                 "Automatically update a verified older board to firmware 0.5.3",
             );
-            ui.weak("Desktop 0.6.1 works with firmware 0.5.3. Flashing is unnecessary on an up-to-date device.");
+            caption(ui,"Desktop 0.6.1 works with firmware 0.5.3. Flashing is unnecessary on an up-to-date device.");
         });
         card(ui, |ui| {
-            heading(ui, "Diagnostics");
+            section(ui,"\u{e9d9}","Diagnostics");
             ui.horizontal_wrapped(|ui| {
                 for (id, label) in [
                     ("copy", "Copy diagnostics"),
@@ -975,7 +913,7 @@ impl Control {
  if ui.add_enabled(selected&&d.port.is_some(),Button::new("Flash local file")).clicked(){self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),false))}
  if ui.add_enabled(selected,Button::new("Recover via ROM")).clicked(){self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),true))}
  });
- ui.weak("Only flash trusted VuNMix firmware. Recovery needs the saved USB serial number of this board.");
+ caption(ui,"Only flash trusted VuNMix firmware. Recovery needs the saved USB serial number of this board.");
  });
  });
     }
@@ -1043,7 +981,18 @@ impl eframe::App for Control {
         if self.smoke {
             self.smoke_frame(ctx)
         }
-        let d = self.rt.bus.get().clone();
+        let mut d = self.rt.bus.get().clone();
+        if let Some(case)=review::case(self.smoke){
+            if case=="demo"||case=="compact"{
+                review::fixture(&mut d);
+                if self.page==1 && case=="compact"{self.audio_page=1}
+            }
+            if case=="alternate"{
+                self.clock_page=1;
+                self.device_page=1;
+                self.audio_page=2;
+            }
+        }
         self.app_icons
             .retain(|k, _| d.rows.iter().any(|r| r.key == *k));
         for id in self.tray.drain() {
@@ -1105,68 +1054,55 @@ impl eframe::App for Control {
         if self.page != 3 || self.sub == 0 {
             self.preview_off()
         }
-        let narrow = self.collapsed || ctx.screen_rect().width() < 875.;
+        let tight=ctx.screen_rect().height()<560.;
+        let auto=ctx.screen_rect().width()<900.;
+        let narrow=self.collapsed||auto;
+        let rail=if ctx.style().visuals.panel_fill==Color32::BLACK {Color32::BLACK}else if ctx.style().visuals.dark_mode{rgb(0x0c111a)}else{Color32::WHITE};
         SidePanel::left("nav")
             .resizable(false)
-            .exact_width(if narrow { 80. } else { 174. })
-            .frame(
-                Frame::new()
-                    .fill(if ctx.style().visuals.dark_mode {
-                        rgb(0x101317)
-                    } else {
-                        rgb(0xe5eaf2)
-                    })
-                    .inner_margin(12),
-            )
-            .show(ctx, |ui| {
-                ui.add_space(6.);
-                ui.horizontal(|ui| {
-                    ui.add(Image::new((self.logo.id(), vec2(36., 36.))));
-                    if !narrow {
-                        ui.label(RichText::new("VuNMix").strong().size(22.));
+            .exact_width(if narrow {66.} else {184.})
+            .frame(Frame::new().fill(rail).inner_margin(Margin::symmetric(if narrow{10}else{12},if tight{8}else{14})))
+            .show(ctx,|ui|{
+                ui.spacing_mut().item_spacing.y=if tight{3.}else{5.};
+                ui.horizontal(|ui|{
+                    ui.add_space(5.);
+                    ui.add(Image::new((self.logo.id(),vec2(36.,36.))));
+                    if !narrow{
+                        ui.vertical(|ui|{
+                            ui.spacing_mut().item_spacing.y=0.;
+                            ui.label(title("VuNMix",21.));
+                            ui.label(RichText::new("Control Center").size(12.).color(subtle(ui)));
+                        });
                     }
                 });
-                ui.add_space(23.);
-                for (i, title) in NAV.iter().enumerate() {
-                    let label = if narrow {
-                        title.chars().take(3).collect::<String>()
-                    } else {
-                        title.to_string()
-                    };
-                    let button = Button::new(RichText::new(label).strong().size(15.))
-                        .selected(self.page == i)
-                        .frame(self.page == i)
-                        .corner_radius(8);
-                    if ui
-                        .add_sized([ui.available_width(), 40.], button)
-                        .on_hover_text(*title)
-                        .clicked()
-                    {
-                        self.page = i
+                ui.add_space(if tight{6.}else{23.});
+                for (i,label) in NAV.iter().enumerate(){
+                    if i==4 {ui.add_space(if tight{0.}else{7.});ui.separator();ui.add_space(if tight{0.}else{7.});}
+                    if nav(ui,ICONS[i],label,i==self.page,narrow){
+                        self.page=i;
                     }
                 }
-                ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
-                    ui.weak("0.6.1");
-                    if ui
-                        .button(if narrow { "»" } else { "«   Collapse" })
-                        .clicked()
-                    {
-                        self.collapsed = !self.collapsed
+                ui.with_layout(Layout::bottom_up(Align::LEFT),|ui|{
+                    if !narrow&&!tight{
+                        ui.horizontal(|ui|{
+                            ui.add_space(10.);
+                            ui.label(RichText::new(concat!("Desktop    v",env!("CARGO_PKG_VERSION"))).size(12.).color(subtle(ui)));
+                        });
+                        ui.add_space(5.);
                     }
-                    if ui
-                        .add_enabled(!d.update.busy, Button::new("Exit"))
-                        .clicked()
-                    {
-                        self.exit = true;
+                    if ui.add_enabled_ui(!d.update.busy,|ui|nav(ui,"\u{e7e8}","Exit VuNMix",false,narrow)).inner{
+                        self.exit=true;
                         ctx.request_repaint()
+                    }
+                    if !auto && nav(ui,if narrow{"\u{e76c}"}else{"\u{e76b}"},if narrow{"Expand"}else{"Collapse"},false,narrow){
+                        self.collapsed=!self.collapsed;
                     }
                 });
             });
         TopBottomPanel::bottom("save")
             .frame(
                 Frame::new()
-                    .inner_margin(Margin::symmetric(20, 12))
-                    .fill(ctx.style().visuals.panel_fill),
+                    .inner_margin(Margin::symmetric(if narrow{14}else{23}, if tight{8}else{12})).fill(rail),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -1180,71 +1116,53 @@ impl eframe::App for Control {
                     } else {
                         &d.theme
                     };
-                    ui.add_sized(
-                        [ui.available_width() - 216., 32.],
-                        Label::new(label).truncate(),
-                    )
-                    .on_hover_text(label);
+                    let notice_color=if self.save_error.is_some()||dirty {warm(ui)}else{subtle(ui)};
+                    glyph(ui,if self.save_error.is_some(){"\u{e7ba}"}else if dirty{"\u{e70f}"}else{"\u{e946}"},notice_color,15.);
+                    single(ui,RichText::new(label).size(13.).color(notice_color),label,ui.available_width()-225.);
+                    ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                        ui.add_enabled_ui(!d.update.busy, |ui| {
+                            if action(ui,"Save settings"){
+                                self.preview_off();
+                                self.save_error=self.rt.bus.save(self.draft.clone()).err().map(|e|{
+                                    log::error!("Save failed {e:#}");
+                                    format!("Save failed · {e:#}")
+                                })
+                            }
+                        });
                     if ui.add_enabled(dirty, Button::new("Discard")).clicked() {
                         self.draft = d.cfg.clone();
                         self.save_error = None;
                         theme(ctx, &self.draft.desktop_palette);
                         self.preview_off()
                     }
-                    ui.add_enabled_ui(!d.update.busy, |ui| {
-                        if action(ui, "Save settings") {
-                            self.preview_off();
-                            self.save_error = self.rt.bus.save(self.draft.clone()).err().map(|e| {
-                                log::error!("Save failed {e:#}");
-                                format!("Save failed · {e:#}")
-                            });
-                        }
                     });
                 });
             });
         CentralPanel::default()
             .frame(
                 Frame::new()
-                    .inner_margin(Margin::symmetric(22, 17))
+                    .inner_margin(Margin::symmetric(if narrow{14}else{24}, if tight{10}else{17}))
                     .fill(ctx.style().visuals.panel_fill),
             )
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(NAV[self.page]).strong().size(28.));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let c = if d.fw.is_some() {
-                            rgb(0x42cda0)
-                        } else {
-                            rgb(0xf4b866)
-                        };
-                        if ui
-                            .add(
-                                Button::new(
-                                    RichText::new(if d.fw.is_some() {
-                                        "●   Connected"
-                                    } else {
-                                        "●   Offline"
-                                    })
-                                    .color(
-                                        if ui.visuals().dark_mode {
-                                            c
-                                        } else {
-                                            rgb(0x173460)
-                                        },
-                                    ),
-                                )
-                                .frame(false),
-                            )
-                            .on_hover_text(&d.link)
-                            .clicked()
-                        {
-                            self.page = 5
+                ui.horizontal(|ui|{
+                    ui.vertical(|ui|{
+                        ui.set_width((ui.available_width()-210.).max(200.));
+                        ui.spacing_mut().item_spacing.y=1.;
+                        ui.label(title(NAV[self.page],if tight{22.}else{27.}));
+                        if !tight {ui.label(RichText::new(NAV_TAG[self.page]).size(13.5).color(subtle(ui)));}
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                        if icon_button(ui,RELOAD,"Reconnect USB device",false){
+                            let _=self.rt.bus.device.send(Device::Reconnect);
                         }
+                        let (c,name)=if d.fw.is_some(){(mint(ui),"Connected")}else{(warm(ui),"Offline")};
+                        let badge=Button::new(title(format!("●   {name}"),13.) .color(c)).fill(tint(ui,c)).stroke(Stroke::new(1.,tint(ui,c).lerp_to_gamma(c,0.28))).corner_radius(16).min_size(vec2(94.,31.));
+                        if ui.add(badge).on_hover_text(&d.link).clicked(){self.page=5}
                     });
                 });
-                ui.weak(NAV_TAG[self.page]);
                 if !d.recovery_warning.is_empty() {
-                    ui.colored_label(rgb(0xe57e56), "Recovered settings · automation paused")
+                    ui.colored_label(warm(ui), "Recovered settings · automation paused")
                         .on_hover_text(&d.recovery_warning);
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Show backups").clicked() {
@@ -1259,10 +1177,10 @@ impl eframe::App for Control {
                         }
                     });
                 }
-                ui.add_space(6.);
+                ui.add_space(if tight{1.}else{6.});
                 ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .id_salt(("page", self.page))
+                    .id_salt(("page", self.page,self.audio_page,self.sub,self.mode))
                     .show(ui, |ui| match self.page {
                         0 => self.overview(ui, &d),
                         1 => self.audio(ui, &d),
@@ -1343,7 +1261,7 @@ pub fn launch(rt: Runtime, smoke: bool) -> anyhow::Result<()> {
     let mut options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title("VuNMix · Windows Control Center")
-            .with_inner_size([1090., 720.])
+            .with_inner_size(if review::case(smoke).as_deref()==Some("compact"){[680.,470.]}else{[1090.,720.]})
             .with_min_inner_size([680., 470.])
             .with_visible(!hidden)
             .with_icon(IconData {
@@ -1351,6 +1269,7 @@ pub fn launch(rt: Runtime, smoke: bool) -> anyhow::Result<()> {
                 width: 64,
                 height: 64,
             }),
+        persist_window: !smoke,
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
