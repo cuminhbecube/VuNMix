@@ -407,7 +407,7 @@ impl Control {
                                         _ => "No active sessions",
                                     };
                                     ui.allocate_ui_with_layout(
-                                        vec2(ui.available_width() - 43., 40.),
+                                        vec2(ui.available_width() - 51., 40.),
                                         Layout::top_down(Align::Min),
                                         |ui| {
                                             ui.set_min_width(ui.available_width());
@@ -975,6 +975,7 @@ impl Control {
                         }
                     });
             });
+            ui.visuals_mut().selection.bg_fill = accent(ui);
             ui.add(Slider::new(&mut s.led_brightness, 0..=255).text("Brightness"));
             ui.horizontal_wrapped(|ui| {
                 for (label, color) in [
@@ -999,6 +1000,7 @@ impl Control {
         }
         card(ui, |ui| {
             section(ui, ICONS[5], "Controls and sleep");
+            ui.visuals_mut().selection.bg_fill = accent(ui);
             ui.add(
                 Slider::new(&mut s.acceleration_percentage, 0..=100)
                     .suffix("%")

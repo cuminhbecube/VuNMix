@@ -44,7 +44,12 @@ for mode in ('standard', 'demo'):
         w, h = shot.size
         pixels = shot.load()
         def bottom(x):
-            return max(y for y in range(200, h-210) if close(pixels[x, y], (26, 34, 48)))
+            # First gap below this card, never the media card below the row.
+            assert close(pixels[x, 220], (26, 34, 48))
+            return next(y for y in range(220, h-120) if close(pixels[x, y], (16, 22, 32)))
         left, right = bottom(218), bottom(w-36)
         print(mode, 'mixer and clock bottom', left, right)
         assert abs(left-right) < 5, (left, right)
+        assert 450 < left < 495
+        for y in (120, 240, 510):
+            assert close(pixels[w-18, y], (16, 22, 32)), (mode, 'right margin', y)
