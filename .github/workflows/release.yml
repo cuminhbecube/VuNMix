@@ -6,8 +6,8 @@ on:
       - main
       - "release/v*"
       - "fix/**"
-    # v0.6.1 belongs solely to the Windows Rust app. Never publish a firmware under this tag.
-    tags: ["v*", "!v0.6.1"]
+    # These versions are Windows-only releases. Keep their tags out of the firmware pipeline.
+    tags: ["v*", "!v0.6.1", "!v0.6.2"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -59,7 +59,7 @@ jobs:
             IS_RELEASE="true"
           fi
 
-          if [[ "$TAG" == "v0.6.1" ]]; then echo "::error::Desktop-only tag reserved for the Rust release"; exit 1; fi
+          if [[ "$TAG" == "v0.6.1" || "$TAG" == "v0.6.2" ]]; then echo "::error::Desktop-only tag reserved for the Rust release"; exit 1; fi
           if [[ "${IS_RELEASE}" == "true" ]]; then
             if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
               echo "::error::Invalid release version '${TAG}'."

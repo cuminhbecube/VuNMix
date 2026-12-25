@@ -46,7 +46,7 @@ pub fn open(ctx: &Context) {
 impl Tray {
     pub fn new(ctx: &Context, d: &Data) -> anyhow::Result<Self> {
         let root = Menu::new();
-        let link = item("open", "VuNMix  0.6.1");
+        let link = item("open", "VuNMix  0.6.2");
         root.append(&link)?;
         let profiles = Submenu::new("Audio profiles", true);
         let active = item("audio", "Mixer");
@@ -160,7 +160,7 @@ impl Tray {
         }
         self.last = Instant::now();
         let _ = self.icon.set_tooltip(Some(format!("VuNMix · {}", d.link)));
-        self.link.set_text(format!("VuNMix 0.6.1 · {}", d.link));
+        self.link.set_text(format!("VuNMix 0.6.2 · {}", d.link));
         self.active.set_text(format!(
             "Active · {}",
             d.profiles["active_profile"]

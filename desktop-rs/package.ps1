@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
-$version = '0.6.1'
+$version = '0.6.2'
 $portable = "VuNMix-Windows-Portable-$version.zip"
 $installer = "VuNMix-Windows-Setup-$version.exe"
 foreach ($folder in 'bundle','dist','screens','flasher') {
@@ -21,7 +21,7 @@ if ($LASTEXITCODE) { throw "espflash command check failed" }
 Copy-Item README.md bundle/
 if (Test-Path NOTICE.txt) { Copy-Item NOTICE.txt bundle/licenses/ }
 $exe = (Resolve-Path bundle/VuNMix.exe).Path
-if ((Get-Item $exe).VersionInfo.ProductVersion -notlike '0.6.1*') {throw 'Unexpected executable version'}
+if ((Get-Item $exe).VersionInfo.ProductVersion -notlike '0.6.2*') {throw 'Unexpected executable version'}
 function Test-VuNMixWindow([string]$binaryPath) {
     Remove-Item screens/*.png -ErrorAction SilentlyContinue
     $timer = [Diagnostics.Stopwatch]::StartNew()

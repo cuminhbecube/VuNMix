@@ -1,7 +1,7 @@
 name: Windows Rust
 on:
   push:
-    branches: [main, 'desktop/stable-0.6.1']
+    branches: [main, 'desktop/stable-0.6.2']
     paths: ['desktop-rs/**', '.github/workflows/desktop-rust.yml']
   pull_request:
     branches: [main]
@@ -24,6 +24,8 @@ jobs:
         working-directory: desktop-rs
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop-rs
@@ -50,23 +52,32 @@ jobs:
       - name: Build and exercise portable and setup
         run: ./package.ps1
       - run: python core/tests/screens.py
-      - run: python core/tests/imports.py
       - name: Exercise Python 0.5.3 against the staged setup and SHA256SUMS
-        run: python core/tests/feed_061.py
+        run: python core/tests/release_feed.py
       - uses: actions/checkout@v4
         with:
           ref: 879835ac302b5478e46a262a8cb44b9cc7210e32
           path: client060
           persist-credentials: false
-      - name: Run the original Rust 0.6.0 release selector
+      - uses: actions/checkout@v4
+        with:
+          ref: ac77c2f2a93974dfdd8db9c5b5f620a13fd73bec
+          path: client061
+          persist-credentials: false
+      - name: Run both original Rust update selectors
         run: |
           $env:VUNMIX_FEED = "$pwd/candidate.json"
           $env:CARGO_TARGET_DIR = "$pwd/target"
-          Add-Content ../client060/desktop-rs/app/src/updates.rs (Get-Content core/tests/legacy_060.inc -Raw)
-          cargo test --manifest-path ../client060/desktop-rs/Cargo.toml --locked -p vunmix-desktop upgrade_061 -- --nocapture
+          foreach ($client in '060','061') {
+            $env:VUNMIX_FROM = if ($client -eq '060') { '0.6.0' } else { '0.6.1' }
+            $clientDir = "../client$client/desktop-rs"
+            Add-Content "$clientDir/app/src/updates.rs" (Get-Content core/tests/legacy_desktop.inc -Raw)
+            cargo test --manifest-path "$clientDir/Cargo.toml" --locked -p vunmix-desktop upgrade_to_stable -- --nocapture
+            if ($LASTEXITCODE) { throw "Selector check failed for $client" }
+          }
       - uses: actions/upload-artifact@v4
         with:
-          name: VuNMix-Windows-0.6.1
+          name: VuNMix-Windows-0.6.2
           path: desktop-rs/dist/*
           if-no-files-found: error
       - name: Show desktop log on failure
@@ -88,11 +99,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: VuNMix-Windows-0.6.1
+          name: VuNMix-Windows-0.6.2
           path: desktop-rs/dist
-      - name: Test both original installers, the firmware interlock and automatic restart
+      - name: Test three original installers, the firmware interlock and automatic restart
         run: |
-          python desktop-rs/core/tests/feed_061.py
+          python desktop-rs/core/tests/release_feed.py
           if ($LASTEXITCODE) { throw 'Invalid legacy feed' }
           ./desktop-rs/core/tests/handoff.ps1
       - if: failure()
@@ -100,3 +111,47 @@ jobs:
         run: |
           Get-ChildItem desktop-rs/*.log | ForEach-Object {Get-Content $_ -Tail 25}
           Get-Content "$env:LOCALAPPDATA/VuNMix/rust-preview/vunmix.log" -Tail 10 -ErrorAction SilentlyContinue
+
+  visual:
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: desktop-rs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: VuNMix-Windows-0.6.2
+          path: desktop-rs/dist
+      - run: python -m pip install pillow
+      - name: Verify and exercise the actual portable package
+        run: |
+          $package = 'VuNMix-Windows-Portable-0.6.2.zip'
+          $digest = (Get-FileHash "dist/$package").Hash.ToLowerInvariant()
+          if ((Get-Content dist/SHA256SUMS.txt) -cnotcontains "$digest  $package") { throw "Portable digest mismatch" }
+          Expand-Archive "dist/$package" -DestinationPath bundle
+          if ((Get-Item bundle/VuNMix.exe).VersionInfo.ProductVersion -notlike '0.6.2*') { throw 'Wrong portable version' }
+      - run: python core/tests/imports.py
+      - name: Capture native WGPU windows
+        run: |
+          New-Item -Type Directory -Path captures | Out-Null
+          foreach ($case in 'standard','demo','compact','alternate') {
+            $env:VUNMIX_UI_CASE = $case
+            $proc = Start-Process -FilePath (Resolve-Path bundle/VuNMix.exe).Path -ArgumentList '--smoke-test' -WorkingDirectory $pwd -PassThru
+            if (!$proc.WaitForExit(100000)) { $proc.Kill(); throw "Timeout $case" }
+            if ($proc.ExitCode -ne 0) {throw "Screenshot failure $case"}
+            python core/tests/screens.py
+            if ($LASTEXITCODE) {throw "Invalid screenshots $case"}
+            Move-Item screens captures/$case
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: VuNMix-UI-0.6.2
+          path: desktop-rs/captures/*/*.png
+          if-no-files-found: error
+      - run: python core/tests/ui_layout.py

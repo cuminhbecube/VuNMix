@@ -1,12 +1,12 @@
 [Setup]
 AppId={{2A586892-E0AA-4288-BC1F-207A3BE9AF3B}
 AppName=VuNMix Desktop (Rust)
-AppVersion=0.6.1
+AppVersion=0.6.2
 AppPublisher=VuNL
 DefaultDirName={localappdata}\Programs\VuNMix-Rust
 DefaultGroupName=VuNMix Desktop (Rust)
 OutputDir=dist
-OutputBaseFilename=VuNMix-Windows-Setup-0.6.1
+OutputBaseFilename=VuNMix-Windows-Setup-0.6.2
 SetupIconFile=..\desktop\assets\icon.ico
 UninstallDisplayIcon={app}\VuNMix.exe
 Compression=lzma2

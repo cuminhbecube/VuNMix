@@ -4,15 +4,17 @@ VuNMix là bộ điều khiển âm lượng PC dùng ESP32-S3, màn hình màu 
 
 Dự án lấy cảm hứng từ ý tưởng MaxMix, nhưng firmware ESP32-S3, giao thức truyền, giao diện LVGL và ứng dụng desktop Python đã được viết lại để phù hợp với phần cứng VuNMix.
 
-## VuNMix Desktop 0.6.1 · Windows x64
+## VuNMix Desktop 0.6.2 · Windows x64
 
-**[Bộ cài Windows](https://github.com/cuminhbecube/VuNMix/releases/download/v0.6.1/VuNMix-Windows-Setup-0.6.1.exe)** · [Portable](https://github.com/cuminhbecube/VuNMix/releases/download/v0.6.1/VuNMix-Windows-Portable-0.6.1.zip) · [SHA-256](https://github.com/cuminhbecube/VuNMix/releases/download/v0.6.1/SHA256SUMS.txt) · [Hướng dẫn chuyển bản](docs/desktop-rust-0.6.1.md)
+**[Bộ cài Windows](https://github.com/cuminhbecube/VuNMix/releases/download/v0.6.2/VuNMix-Windows-Setup-0.6.2.exe)** · [Portable](https://github.com/cuminhbecube/VuNMix/releases/download/v0.6.2/VuNMix-Windows-Portable-0.6.2.zip) · [SHA-256](https://github.com/cuminhbecube/VuNMix/releases/download/v0.6.2/SHA256SUMS.txt) · [Hướng dẫn chuyển bản](docs/desktop-rust-0.6.2.md)
+
+Trang tổng quan mới cho phép chỉnh loa, mic, âm lượng ứng dụng và điều khiển phát nhạc. Mục **Audio** tách riêng **Mixer**, **Profiles** và **Media & OBS**.
 
 Ứng dụng PC ổn định dùng [Rust](desktop-rs) và [firmware 0.5.3](https://github.com/cuminhbecube/VuNMix/releases/tag/v0.5.3). Giữ nguyên 16 mặt đồng hồ, 16 giao diện và hiệu chỉnh cảm ứng trên bo.
 
 - **Python 0.5.3** mở menu ở khay hệ thống, chọn **Check app update** rồi xác nhận cài đặt.
-- **Rust 0.6.0** mở **Updates → Check for updates → Download 0.6.1 → Install and exit**. Bản thử nghiệm 0.6.0 có thể đã tắt kiểm tra nền khi nhập cấu hình.
-- **Rust 0.6.1** duy trì lựa chọn kiểm tra cập nhật PC của người dùng. Có thể bật trong **Settings → Check for new desktop versions → Save settings**. Nếu cài thủ công, thoát bản cũ bằng **Exit** trước khi chạy bộ cài.
+- **Rust 0.6.0 và 0.6.1** mở **Updates → Check for updates → Download 0.6.2 → Install and exit**. Bản thử nghiệm 0.6.0 có thể đã tắt kiểm tra nền khi nhập cấu hình.
+- **Rust 0.6.2** duy trì lựa chọn kiểm tra cập nhật PC của người dùng. Có thể bật trong **Settings → Check for new desktop versions → Save settings**. Nếu cài thủ công, thoát bản cũ bằng **Exit** trước khi chạy bộ cài.
 
 ## Tính năng chính
 
