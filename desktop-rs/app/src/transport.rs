@@ -20,6 +20,8 @@ use vunmix_windows::{
     host,
 };
 
+// Firmware 0.5.3 ignores volume writes for 500 ms after knob motion.
+const DEVICE_SETTLE_MS:u64=550;
 trait Link {
     fn stats(&self)->String{String::new()}
     fn port(&self) -> &device::Port;
@@ -194,6 +196,7 @@ fn connected(
         for msg in rx.try_iter().take(24) {
             match msg {
                 Device::Reconnect => return Ok(None),
+                Device::QueryTheme =>theme.sync(fw,None),
                 Device::Settings => configure(b, usb, fw, &mut theme)?,
                 Device::Led(e, data) if fw >= [0, 5, 1] && e == epoch => {
                     usb.send(Packet(LED, data))?
@@ -245,7 +248,7 @@ fn connected(
                 VOLUME | VOLUME_ALT => {
                     if let Some(a) = sel.intent(&rows, cmd, &data) {
                         b.audio.send(Audio::Apply(a, Some(selection)))?;
-                        guard = ms + 550
+                        guard = ms + DEVICE_SETTLE_MS
                     }
                 }
                 CONTROL if data.len() == 1 => {
@@ -297,11 +300,21 @@ fn connected(
         thread::sleep(Duration::from_millis(10));
     }
 }
+fn expire_verification(b:&Bus,deadline:&mut Option<Instant>){
+    let mut d=b.get();
+    if d.update.expected.is_none(){*deadline=None;return}
+    if deadline.is_some_and(|t|Instant::now()>=t){
+        d.update.expected=None;
+        d.update.finish("Verification timed out · check cable and device");
+        *deadline=None;
+    }
+}
 pub fn run(b: Bus, rx: Receiver<Device>) {
     let mut serial = identity(&b);
     let mut prefer = b.get().cfg.com_port.clone();
     let mut deadline = None;
     while !b.quit() {
+        expire_verification(&b,&mut deadline);
         let cfg = b.get().cfg.clone();
         if prefer != cfg.com_port {
             serial.clear();
@@ -345,15 +358,9 @@ pub fn run(b: Bus, rx: Receiver<Device>) {
                 deadline = Some(Instant::now() + Duration::from_secs(30))
             }
         }
-        if b.get().update.expected.is_none(){deadline=None;}
-        if deadline.is_some_and(|t| Instant::now() > t) {
-            let mut d = b.get();
-            d.update.expected = None;
-            d.update
-                .finish("Verification timed out · check cable and device");
-            deadline = None
-        }
+        expire_verification(&b,&mut deadline);
         for _ in 0..15 {
+            expire_verification(&b,&mut deadline);
             if b.quit() {
                 break;
             }
@@ -478,3 +485,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap()
     }
 }
+
+#[cfg(test)]
+#[path="transport_regression.rs"]
+mod regression;

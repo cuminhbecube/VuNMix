@@ -30,13 +30,17 @@ pub struct State {
     pub desktop: Option<Asset>,
     pub firmware: Vec<Asset>,
     pub expected: Option<[u32; 3]>,
-    pub installer: Option<PathBuf>,
+    pub installer: Option<(PathBuf,String)>,
+    pub automatic:bool,
+    pub cancel:bool,
     pub progress: f32,
 }
 impl State {
     pub fn finish(&mut self, message: &str) {
         log::info!("Update: {message}");
         self.busy = false;
+        self.automatic=false;
+        self.cancel=false;
         self.status = message.into();
         self.progress = 0.;
     }
@@ -181,20 +185,54 @@ pub enum Task {
     Get(Asset),
     Local(PathBuf, bool),
 }
-pub fn start(b: &Bus, task: Task) {
+pub struct Target{
+    pub port:Port,
+    epoch:u64,
+    recovery:bool,
+}
+fn target(b:&Bus,recovery:bool)->Result<Target>{
+    let epoch=b.epoch();
+    let port=if recovery {
+        let saved: Value=serde_json::from_slice(&fs::read(b.store.path("device_identity.json"))?)?;
+        let serial=saved["serial_number"].as_str().filter(|s|!s.is_empty()).context("Recovery requires a known board serial number")?;
+        device_for_recovery(serial)?
+    }else{
+        b.get().port.clone().context("Connect VuNMix before updating")?
+    };
+    ensure!(port.known && !port.serial.is_empty(),"A verified USB serial number is required to flash");
+    Ok(Target{port,epoch,recovery})
+}
+pub fn prepare(b:&Bus,task:Task)->Option<(Task,Target)>{
+    match target(b,matches!(&task,Task::Local(_,true))){
+        Ok(t)=>Some((task,t)),
+        Err(e)=>{b.note(e.to_string());None}
+    }
+}
+impl Target{
+    fn validate(&self,b:&Bus)->Result<()>{
+        let current=target(b,self.recovery)?;
+        ensure!((self.recovery || self.epoch==current.epoch) && self.port==current.port,
+            "USB device changed. Confirm the target again.");
+        Ok(())
+    }
+}
+pub fn start(b:&Bus,task:Task){start_bound(b,task,None,false)}
+pub fn start_bound(b:&Bus,task:Task,bound:Option<Target>,automatic:bool) {
     {
         let mut d = b.get();
         if d.update.busy {
             return;
         }
         d.update.busy = true;
+        d.update.cancel=false;
+        d.update.automatic=automatic;
         d.update.status = "Checking…".into();
         d.update.progress = 0.05
     }
     let b = b.clone();
-    let epoch = b.epoch();
     thread::spawn(move || {
         let op = || -> Result<()> {
+            if let Some(t)=&bound{t.validate(&b)?}
             let (path, digest, expected, recovery) = match task {
                 Task::Check => {
                     let records = catalog()?;
@@ -214,6 +252,7 @@ pub fn start(b: &Bus, task: Task) {
                     } else {
                         "Desktop is up to date"
                     });
+                    if d.update.desktop.as_ref().map(|a|a.v)!=latest.as_ref().map(|a|a.v){d.update.installer=None;}
                     d.update.desktop = latest;
                     d.update.firmware = fw;
                     return Ok(());
@@ -222,7 +261,7 @@ pub fn start(b: &Bus, task: Task) {
                     let (p, hash) = asset.download(&b)?;
                     if asset.pc {
                         let mut d = b.get();
-                        d.update.installer = Some(p);
+                        d.update.installer = Some((p,hash));
                         d.update.finish("Installer verified · select Install");
                         return Ok(());
                     }
@@ -243,21 +282,11 @@ pub fn start(b: &Bus, task: Task) {
                     (path, hash, expected, recovery)
                 }
             };
-            let port = if recovery {
-                let saved: Value =
-                    serde_json::from_slice(&fs::read(b.store.path("device_identity.json"))?)?;
-                let serial = saved["serial_number"]
-                    .as_str()
-                    .filter(|s| !s.is_empty())
-                    .context("Recovery requires a known board serial number")?;
-                device_for_recovery(serial)?
-            } else {
-                b.get()
-                    .port
-                    .clone()
-                    .context("Connect VuNMix before updating")?
-            };
-            ensure!(epoch == b.epoch(), "USB device changed. Retry.");
+            let confirmed=bound.context("Confirm the firmware destination first")?;
+            confirmed.validate(&b)?;
+            ensure!(recovery==confirmed.recovery,"Recovery selection changed");
+            check_automatic(&b)?;
+            let port=confirmed.port;
             b.device.send(Device::Flash(Image {
                 port,
                 file: path,
@@ -281,8 +310,7 @@ fn device_for_recovery(serial: &str) -> Result<Port> {
 }
 pub fn background(b: Bus) {
     let mut weather = 0;
-    let mut attempted = false;
-    let mut retry = 0;
+    let mut attempts=std::collections::HashMap::<String,(u64,u8)>::new();
     let mut next = 5;
     for sec in 0u64.. {
         if b.quit() {
@@ -296,26 +324,19 @@ pub fn background(b: Bus) {
             start(&b, Task::Check);
             next = sec + 6 * 3600
         }
-        if cfg.auto_firmware_update_enabled
-            && sec >= retry
-            && !attempted
-            && fw.is_some_and(|v| Some(v) < version(FIRMWARE))
-            && !b.get().update.busy
-        {
-            retry = sec + 300;
-            if let Ok(r) = catalog() {
-                if let Some(a) = r
-                    .iter()
-                    .filter_map(|v| Asset::parse(v, false))
-                    .find(|a| Some(a.v) == version(FIRMWARE))
-                {
-                    let enabled = {
-                        let d = b.get();
-                        d.cfg.auto_firmware_update_enabled && d.fw == fw && !d.update.busy
-                    };
-                    if enabled {
-                        start(&b, Task::Get(a));
-                        attempted = true
+        if cfg.auto_firmware_update_enabled && fw.is_some_and(|v|Some(v)<version(FIRMWARE)) && !b.get().update.busy {
+            if let Ok(device)=target(&b,false){
+                let (retry,count)=attempts.entry(device.port.serial.clone()).or_default();
+                if sec>=*retry && *count<3 {
+                    *retry=sec+300;
+                    *count+=1;
+                    if let Ok(records)=catalog(){
+                        if let Some(asset)=records.iter().filter_map(|v|Asset::parse(v,false)).find(|a|Some(a.v)==version(FIRMWARE)){
+                            let enabled={let d=b.get();d.cfg.auto_firmware_update_enabled && d.fw==fw && !d.update.busy};
+                            if enabled && device.validate(&b).is_ok(){
+                                start_bound(&b,Task::Get(asset),Some(device),true);
+                            }
+                        }
                     }
                 }
             }
@@ -334,7 +355,13 @@ pub fn background(b: Bus) {
         thread::sleep(Duration::from_secs(1))
     }
 }
+fn check_automatic(b:&Bus)->Result<()>{
+    let d=b.get();
+    ensure!(!d.update.automatic || (!d.update.cancel && d.cfg.auto_firmware_update_enabled),"Automatic firmware update cancelled");
+    Ok(())
+}
 pub fn flash(b: &Bus, img: Image) -> Result<()> {
+    check_automatic(b)?;
     let _lock = host::Lock::take(FLASH_LOCK)?;
     let exe = std::env::current_exe()?.with_file_name("espflash.exe");
     ensure!(
@@ -354,7 +381,12 @@ pub fn flash(b: &Bus, img: Image) -> Result<()> {
         d.update.status = "Writing application partition · keep USB connected".into();
         d.update.progress = 0.55
     }
-    let mut cmd = Command::new(exe);
+    let journal=b.store.path(&format!("flash-{}.log",chrono::Local::now().format("%Y%m%d-%H%M%S-%3f")));
+    fs::write(&journal,format!("{} SHA-256 {} expected {:?}\n",img.port.name,img.digest,img.expected))?;
+    let write=|recovery:bool|->Result<std::process::Output>{
+    ensure!(ports().contains(&img.port),"USB device changed");
+    ensure!(format!("{:x}",Sha256::digest(fs::read(&img.file)?))==img.digest,"Image changed");
+    let mut cmd = Command::new(&exe);
     cmd.creation_flags(0x08000000).args([
         "write-bin",
         "--non-interactive",
@@ -365,10 +397,20 @@ pub fn flash(b: &Bus, img: Image) -> Result<()> {
         "--baud",
         "115200",
     ]);
-    if img.recovery {
-        cmd.arg("--no-stub");
+    if recovery {cmd.arg("--no-stub");}
+    let result=cmd.arg("0x10000").arg(&img.file).output()?;
+    use std::io::Write;
+    let mut log=fs::OpenOptions::new().append(true).open(&journal)?;
+    writeln!(log,"ROM={recovery} {}\n{}\n{}",result.status,String::from_utf8_lossy(&result.stdout),String::from_utf8_lossy(&result.stderr))?;
+    Ok(result)
+    };
+    let mut result=write(img.recovery)?;
+    if !result.status.success() && !img.recovery && !img.port.serial.is_empty(){
+        let detail=format!("{} {}",String::from_utf8_lossy(&result.stdout),String::from_utf8_lossy(&result.stderr)).to_ascii_lowercase();
+        if stub_failed(&detail) && device_for_recovery(&img.port.serial)?==img.port {
+            result=write(true)?;
+        }
     }
-    let result = cmd.arg("0x10000").arg(&img.file).output()?;
     log::info!(
         "ESP32-S3 app update {} · {} · {} · {}",
         img.port.name,
@@ -386,7 +428,12 @@ pub fn flash(b: &Bus, img: Image) -> Result<()> {
     d.update.progress = 0.9;
     Ok(())
 }
-pub fn install(path: &Path) -> Result<()> {
+fn stub_failed(detail:&str)->bool{
+    ["failed to upload stub","failed to load stub","stub flasher failed","error while uploading stub"].iter().any(|s|detail.contains(s))
+    && !detail.contains("writing at") && !detail.contains("erasing")
+}
+pub fn install(path: &Path,hash:&str) -> Result<()> {
+    ensure!(format!("{:x}",Sha256::digest(fs::read(path)?))==hash,"Installer changed · download again");
     host::install(path)
 }
 #[test]

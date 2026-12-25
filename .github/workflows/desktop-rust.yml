@@ -62,6 +62,7 @@ jobs:
       - name: Build and exercise portable and setup
         run: ./package.ps1
       - run: python core/tests/screens.py
+      - run: python core/tests/imports.py
       - uses: actions/upload-artifact@v4
         with:
           name: VuNMix-Windows-0.6.1

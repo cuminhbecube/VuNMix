@@ -30,6 +30,7 @@ pub enum Audio {
 pub enum Device {
     Reconnect,
     Settings,
+    QueryTheme,
     Led(u64, Vec<u8>),
     Flash(updates::Image),
 }
@@ -110,6 +111,16 @@ impl Bus {
             Device::Settings
         })?;
         self.note("Settings saved on PC");
+        Ok(())
+    }
+    pub fn accept_recovery(&self)->Result<()>{
+        let mut d=self.get();
+        if d.recovery_warning.is_empty(){return Ok(())}
+        atomic(&self.store.path("config.json"),&d.cfg)?;
+        atomic(&self.store.path("profiles.json"),&d.profiles)?;
+        atomic(&self.store.path("audio_automation.json"),&d.rules)?;
+        d.recovery_warning.clear();
+        d.notice="Recovered settings saved · originals in backups".into();
         Ok(())
     }
     pub fn toggle(&self, key: &str) -> Result<()> {

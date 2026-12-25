@@ -268,3 +268,28 @@ pub fn install(path: &std::path::Path) -> Result<()> {
     );
     Ok(())
 }
+
+pub fn file_dialog(save:bool)->Option<std::path::PathBuf>{
+    use windows::Win32::UI::Controls::Dialogs::*;
+    use windows::core::PCWSTR;
+    use std::os::windows::ffi::OsStringExt;
+    let mut buffer=vec![0u16;32768];
+    let filter:Vec<u16>=if save {"VuNMix settings\0*.json\0\0"}else{"ESP32-S3 application\0*.bin\0\0"}.encode_utf16().collect();
+    let ext:Vec<u16>=if save{"json\0"}else{"bin\0"}.encode_utf16().collect();
+    if save{
+        for (slot,ch) in buffer.iter_mut().zip("VuNMix-config-backup.json".encode_utf16()){*slot=ch;}
+    }
+    let mut dlg=OPENFILENAMEW{
+        lStructSize:std::mem::size_of::<OPENFILENAMEW>() as u32,
+        lpstrFilter:PCWSTR(filter.as_ptr()),
+        lpstrDefExt:PCWSTR(ext.as_ptr()),
+        lpstrFile:PWSTR(buffer.as_mut_ptr()),
+        nMaxFile:buffer.len() as u32,
+        Flags:OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_EXPLORER|if save{OFN_OVERWRITEPROMPT}else{OFN_FILEMUSTEXIST},
+        ..Default::default()
+    };
+    let ok=unsafe{if save{GetSaveFileNameW(&mut dlg)}else{GetOpenFileNameW(&mut dlg)}};
+    if !ok.as_bool(){return None}
+    let n=buffer.iter().position(|c|*c==0)?;
+    Some(std::ffi::OsString::from_wide(&buffer[..n]).into())
+}
