@@ -20,6 +20,21 @@ function Invoke-Install($file,$flags) {
     $proc=Start-Process $file -ArgumentList $flags -PassThru
     if ((Wait-Install $proc) -ne 0) {throw "Setup failed $file with exit $($proc.ExitCode)"}
 }
+function Remove-TestInstall {
+    # Inno can allocate a different uninsNNN file after a rapid reinstall.
+    $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{2A586892-E0AA-4288-BC1F-207A3BE9AF3B}_is1'
+    $registered=(Get-ItemPropertyValue -LiteralPath $key -Name UninstallString).Trim('"')
+    if ((Split-Path $registered -Parent) -ne $dir -or (Split-Path $registered -Leaf) -notmatch '^unins\d+\.exe$') {
+        throw "Unexpected uninstall path $registered"
+    }
+    Write-Host "Registered uninstaller $registered"
+    Invoke-Install $registered '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+    for ($i=0;$i -lt 30 -and ((Test-Path $registered) -or (Test-Path "$dir\VuNMix.exe"));$i++) {
+        Start-Sleep -Milliseconds 500
+    }
+    if ((Test-Path $key) -or (Test-Path "$dir\VuNMix.exe") -or !(Test-Path "$legacy\VuNMix.exe")) { throw 'Rollback failed' }
+    Write-Host 'PASS uninstall and rollback'
+}
 function Assert-Running($path) {
     for ($i=0;$i -lt 25;$i++){
         Start-Sleep -Seconds 1
@@ -61,7 +76,7 @@ if ((Get-ItemPropertyValue $runKey VuNMix) -notlike "*VuNMix-Rust\VuNMix.exe*") 
 if (!(Test-Path "$legacy\VuNMix.exe")) {throw 'Lost Python fallback'}
 Write-Host 'PASS Python 0.5.3 -> Rust 0.6.1, Run key, single launch, old executable retained'
 Stop-TestCopy $r
-Invoke-Install "$dir\unins000.exe" $flags
+Remove-TestInstall
 Invoke-Install $preview $flags
 $cfg="$env:LOCALAPPDATA\VuNMix\rust-preview\config.json"
 $data=Get-Content $cfg -Raw | ConvertFrom-Json
@@ -82,4 +97,4 @@ $data=Get-Content $cfg -Raw | ConvertFrom-Json
 if ($data.settings.clock_style -ne 15 -or $data.device_theme_id -ne 14 -or !$data.auto_update_enabled) {throw 'Settings lost'}
 Write-Host 'PASS Rust 0.6.0 -> Rust 0.6.1, one process, settings preserved'
 Stop-TestCopy $r
-Invoke-Install "$dir\unins000.exe" $flags
+Remove-TestInstall
