@@ -1,5 +1,5 @@
 use crate::{
-    assets::*,
+    assets::{CLOCKS, THEMES, LOGO, LEDS, SCENES},
     clock,
     runtime::{Audio, Data, Device, Runtime},
     tray::{self, Tray},
@@ -182,11 +182,14 @@ impl Control {
     fn row(&mut self, ui: &mut Ui, r: &Row, tag: &str, full: bool) {
         let bus = &self.rt.bus;
         ui.push_id((&r.key, tag), |ui| {
-            ui.spacing_mut().item_spacing.y=3.;
-            let (symbol,c)=match r.kind{1=>(OUTPUT,accent(ui)),2=>(INPUT,mint(ui)),_=>(APPS,purple(ui))};
-            ui.visuals_mut().selection.bg_fill=c;
-            
-            
+            ui.spacing_mut().item_spacing.y = 3.;
+            let (symbol, c) = match r.kind {
+                1 => (OUTPUT, accent(ui)),
+                2 => (INPUT, mint(ui)),
+                _ => (APPS, purple(ui)),
+            };
+            ui.visuals_mut().selection.bg_fill = c;
+
             ui.horizontal(|ui| {
                 if let Some(icon) = r.image.as_ref().filter(|v| v.len() == 512) {
                     let image = self.app_icons.entry(r.key.clone()).or_insert_with(|| {
@@ -207,15 +210,32 @@ impl Control {
                             TextureOptions::LINEAR,
                         )
                     });
-                    ui.image((image.id(),vec2(16.,16.)));
-                }else {glyph(ui,symbol,c,16.)}
-                if !tag.is_empty(){ui.label(title(tag,13.).color(c));}
-                let reserve=if !full{0.}else if r.kind==3||r.default{72.}else{108.};
-                single(ui,title(&r.name,14.),&r.name,ui.available_width()-reserve);
-                if !full{return}
+                    ui.image((image.id(), vec2(16., 16.)));
+                } else {
+                    glyph(ui, symbol, c, 16.)
+                }
+                if !tag.is_empty() {
+                    ui.label(title(tag, 13.).color(c));
+                }
+                let reserve = if !full {
+                    0.
+                } else if r.kind == 3 || r.default {
+                    72.
+                } else {
+                    108.
+                };
+                single(
+                    ui,
+                    title(&r.name, 14.),
+                    &r.name,
+                    ui.available_width() - reserve,
+                );
+                if !full {
+                    return;
+                }
                 if r.kind != 3 {
                     if r.default {
-                        ui.label(title("Default",13.).color(c));
+                        ui.label(title("Default", 13.).color(c));
                     } else if ui.small_button("Set default").clicked() {
                         let _ = bus
                             .audio
@@ -234,7 +254,7 @@ impl Control {
                 }
             });
             ui.horizontal(|ui| {
-                ui.visuals_mut().widgets.inactive.bg_fill=c;
+                ui.visuals_mut().widgets.inactive.bg_fill = c;
                 let mut level = r.volume;
                 ui.spacing_mut().slider_width = (ui.available_width() - 141.).max(55.);
                 if ui
@@ -246,10 +266,22 @@ impl Control {
                         None,
                     ));
                 }
-                ui.add_sized([38.,24.],Label::new(title(format!("{level}%"),14.)));
-                let fg=if r.muted{warm(ui)}else{ui.visuals().text_color()};
-                if ui.add(Button::new(title(if r.muted{"Unmute"}else{"Mute"},13.).color(fg)).min_size(vec2(70.,26.))
-                   .fill(if r.muted{tint(ui,fg)}else{ui.visuals().faint_bg_color}))
+                ui.add_sized([38., 24.], Label::new(title(format!("{level}%"), 14.)));
+                let fg = if r.muted {
+                    warm(ui)
+                } else {
+                    ui.visuals().text_color()
+                };
+                if ui
+                    .add(
+                        Button::new(title(if r.muted { "Unmute" } else { "Mute" }, 13.).color(fg))
+                            .min_size(vec2(70., 26.))
+                            .fill(if r.muted {
+                                tint(ui, fg)
+                            } else {
+                                ui.visuals().faint_bg_color
+                            }),
+                    )
                     .clicked()
                 {
                     let _ = bus.audio.send(Audio::Apply(
@@ -261,146 +293,269 @@ impl Control {
             meter(ui, r);
         });
     }
-    fn overview(&mut self,ui:&mut Ui,d:&Data){
-        ui.spacing_mut().item_spacing=vec2(14.,12.);
-        let port=d.port.as_ref().map(|p|p.name.as_str()).unwrap_or_else(||if d.fw.is_some(){d.link.as_str()}else{"Check USB"});
-        let version=d.fw.map(display).unwrap_or_else(||"Not detected".into());
-        let profile=d.profiles["active_profile"].as_str().filter(|s|!s.is_empty()).unwrap_or("Default");
-        let metrics=[
-            (USB,"Device",port,accent(ui),3),
-            (PC,"Firmware",&version,mint(ui),4),
-            (PROFILE,"Audio profile",profile,purple(ui),1),
+    fn overview(&mut self, ui: &mut Ui, d: &Data) {
+        ui.spacing_mut().item_spacing = vec2(14., 12.);
+        let port = d.port.as_ref().map(|p| p.name.as_str()).unwrap_or_else(|| {
+            if d.fw.is_some() {
+                d.link.as_str()
+            } else {
+                "Check USB"
+            }
+        });
+        let version = d.fw.map(display).unwrap_or_else(|| "Not detected".into());
+        let profile = d.profiles["active_profile"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Default");
+        let metrics = [
+            (USB, "Device", port, accent(ui), 3),
+            (PC, "Firmware", &version, mint(ui), 4),
+            (PROFILE, "Audio profile", profile, purple(ui), 1),
         ];
-        ui.columns(3,|cols|{
-            for (ui,(icon,label,value,col,dest)) in cols.iter_mut().zip(metrics){
-                let r=ui.scope(|ui|card(ui,|ui|{
-                    ui.horizontal(|ui|{
-                        tile(ui,icon,col,38.);
-                        ui.vertical(|ui|{
-                            ui.spacing_mut().item_spacing.y=0.;
-                            ui.label(RichText::new(label).size(12.5).color(subtle(ui)));
-                            single(ui,title(value,16.),value,ui.available_width());
-                        });
-                    });
-                })).response;
-                if ui.interact(r.rect,ui.id().with(label),Sense::click()).on_hover_cursor(CursorIcon::PointingHand).on_hover_text(if dest==3{"Device appearance"}else if dest==4{"Updates"}else{"Manage profiles"}).clicked(){
-                    self.page=dest;
-                    if dest==1{self.audio_page=1}
-                    if dest==3{self.sub=0}
+        ui.columns(3, |cols| {
+            for (ui, (icon, label, value, col, dest)) in cols.iter_mut().zip(metrics) {
+                let r = ui
+                    .scope(|ui| {
+                        card(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                tile(ui, icon, col, 38.);
+                                ui.vertical(|ui| {
+                                    ui.spacing_mut().item_spacing.y = 0.;
+                                    ui.label(RichText::new(label).size(12.5).color(subtle(ui)));
+                                    single(ui, title(value, 16.), value, ui.available_width());
+                                });
+                            });
+                        })
+                    })
+                    .response;
+                if ui
+                    .interact(r.rect, ui.id().with(label), Sense::click())
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_text(if dest == 3 {
+                        "Device appearance"
+                    } else if dest == 4 {
+                        "Updates"
+                    } else {
+                        "Manage profiles"
+                    })
+                    .clicked()
+                {
+                    self.page = dest;
+                    if dest == 1 {
+                        self.audio_page = 1
+                    }
+                    if dest == 3 {
+                        self.sub = 0
+                    }
                 }
             }
         });
-        let w=ui.available_width();
-        let side=(w*0.365).clamp(224.,335.);
-        let height=if w<650.{246.}else{274.};
-        ui.horizontal_top(|ui|{
-            ui.allocate_ui_with_layout(vec2(w-side-14.,height),Layout::top_down(Align::Min),|ui|{
-                card(ui,|ui|{
-                    ui.set_min_height(height);
-                    ui.horizontal(|ui|{
-                        heading(ui,"Audio mixer");
-                        ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                            if link(ui,"Open mixer  →"){self.audio_page=0;self.page=1}
-                        });
-                    });
-                    for (kind,label,icon,c) in [(1,"Output",OUTPUT,accent(ui)),(2,"Input",INPUT,mint(ui)),(3,"Apps",APPS,purple(ui))]{
-                        if kind>1{ui.separator();}
-                        let mut rows=d.rows.iter().filter(|r|r.kind==kind);
-                        let r=if kind==3{
-                            rows.clone().find(|r|d.selected.as_ref()==Some(&r.key)).or_else(||rows.next())
-                        }else{rows.find(|r|r.default)};
-                        if let Some(r)=r{
-                            self.row(ui,r,label,false)
-                        }else{
-                            ui.horizontal(|ui|{
-                                ui.set_min_height(if w<650.{48.}else{59.});
-                                tile(ui,icon,c,34.);
-                                let note=match kind{1=>"No default output",2=>"No default microphone",_=>"No active sessions"};
-                                ui.allocate_ui_with_layout(vec2(ui.available_width()-43.,40.),Layout::top_down(Align::Min),|ui|{
-                                    ui.spacing_mut().item_spacing.y=0.;
-                                    ui.label(title(label,14.5));
-                                    ui.label(RichText::new(note).color(subtle(ui)).size(13.));
-                                });
-                                if icon_button(ui,"\u{e76c}","View sources",false){
-                                    self.page=1;self.audio_page=0;self.mode=kind as usize-1;
+        let w = ui.available_width();
+        let side = (w * 0.365).clamp(224., 335.);
+        let height = if w < 650. { 246. } else { 274. };
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                vec2(w - side - 14., height),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    card(ui, |ui| {
+                        ui.set_min_height(height);
+                        ui.horizontal(|ui| {
+                            heading(ui, "Audio mixer");
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if link(ui, "Open mixer  →") {
+                                    self.audio_page = 0;
+                                    self.page = 1
                                 }
                             });
+                        });
+                        for (kind, label, icon, c) in [
+                            (1, "Output", OUTPUT, accent(ui)),
+                            (2, "Input", INPUT, mint(ui)),
+                            (3, "Apps", APPS, purple(ui)),
+                        ] {
+                            if kind > 1 {
+                                ui.separator();
+                            }
+                            let mut rows = d.rows.iter().filter(|r| r.kind == kind);
+                            let r = if kind == 3 {
+                                rows.clone()
+                                    .find(|r| d.selected.as_ref() == Some(&r.key))
+                                    .or_else(|| rows.next())
+                            } else {
+                                rows.find(|r| r.default)
+                            };
+                            if let Some(r) = r {
+                                self.row(ui, r, label, false)
+                            } else {
+                                ui.horizontal(|ui| {
+                                    ui.set_min_height(if w < 650. { 48. } else { 59. });
+                                    tile(ui, icon, c, 34.);
+                                    let note = match kind {
+                                        1 => "No default output",
+                                        2 => "No default microphone",
+                                        _ => "No active sessions",
+                                    };
+                                    ui.allocate_ui_with_layout(
+                                        vec2(ui.available_width() - 43., 40.),
+                                        Layout::top_down(Align::Min),
+                                        |ui| {
+                                            ui.spacing_mut().item_spacing.y = 0.;
+                                            ui.label(title(label, 14.5));
+                                            ui.label(
+                                                RichText::new(note).color(subtle(ui)).size(13.),
+                                            );
+                                        },
+                                    );
+                                    if icon_button(ui, "\u{e76c}", "View sources", false) {
+                                        self.page = 1;
+                                        self.audio_page = 0;
+                                        self.mode = kind as usize - 1;
+                                    }
+                                });
+                            }
                         }
-                    }
-                });
-            });
-            ui.allocate_ui_with_layout(vec2(side,height),Layout::top_down(Align::Min),|ui|{
-                card(ui,|ui|{
+                    });
+                },
+            );
+            ui.allocate_ui_with_layout(vec2(side, height), Layout::top_down(Align::Min), |ui| {
+                card(ui, |ui| {
                     ui.set_min_height(height);
-                    ui.horizontal(|ui|{
-                        heading(ui,"Device clock");
-                        ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                            if link(ui,"Change"){self.page=2}
+                    ui.horizontal(|ui| {
+                        heading(ui, "Device clock");
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if link(ui, "Change") {
+                                self.page = 2
+                            }
                         });
                     });
-                    let index=self.draft.settings.clock_style as usize;
-                    let tex=self.texture(ui,true,index);
-                    let pw=ui.available_width().min((height-78.)/0.75);
-                    ui.vertical_centered(|ui|{
-                        ui.add_space(((height-78.-pw*0.75)*0.5).max(0.));
-                        if ui.add(Image::new((tex,vec2(pw,pw*0.75))).corner_radius(10).sense(Sense::click())).on_hover_cursor(CursorIcon::PointingHand).clicked(){self.page=2}
-                        ui.label(title(CLOCKS[index],14.5));
+                    let index = self.draft.settings.clock_style as usize;
+                    let tex = self.texture(ui, true, index);
+                    let pw = ui.available_width().min((height - 78.) / 0.75);
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(((height - 78. - pw * 0.75) * 0.5).max(0.));
+                        if ui
+                            .add(
+                                Image::new((tex, vec2(pw, pw * 0.75)))
+                                    .corner_radius(10)
+                                    .sense(Sense::click()),
+                            )
+                            .on_hover_cursor(CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            self.page = 2
+                        }
+                        ui.label(title(CLOCKS[index], 14.5));
                     });
                 });
             });
         });
-        self.media(ui,d);
-        ui.horizontal(|ui|{
-            ui.label(RichText::new(if d.obs.connected{"●   OBS connected"}else{"●   OBS offline"}).size(12.5).color(if d.obs.connected{mint(ui)}else{subtle(ui)}));
+        self.media(ui, d);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(if d.obs.connected {
+                    "●   OBS connected"
+                } else {
+                    "●   OBS offline"
+                })
+                .size(12.5)
+                .color(if d.obs.connected {
+                    mint(ui)
+                } else {
+                    subtle(ui)
+                }),
+            );
             ui.separator();
-            ui.label(RichText::new(format!("App memory   {} MiB",host::mem_mb())).size(12.5).color(subtle(ui)));
-            ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+            ui.label(
+                RichText::new(format!("App memory   {} MiB", host::mem_mb()))
+                    .size(12.5)
+                    .color(subtle(ui)),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(RichText::new(&d.weather).size(12.5).color(subtle(ui)));
             });
         });
     }
-    fn media(&mut self,ui:&mut Ui,d:&Data){
-        card(ui,|ui|{
-            ui.horizontal(|ui|{
-                let track=&d.track;
-                let c=purple(ui);
-                tile(ui,MUSIC,c,54.);
-                let width=ui.available_width()-155.;
-                ui.allocate_ui_with_layout(vec2(width,50.),Layout::top_down(Align::Min),|ui|{
-                    ui.spacing_mut().item_spacing.y=2.;
-                    let name=if track.title.is_empty(){"No media playing"}else{&track.title};
-                    let by=if track.title.is_empty(){"Start playback in a Windows app"}else if track.artist.is_empty(){&track.app}else{&track.artist};
-                    single(ui,title(name,16.),name,width);
-                    single(ui,RichText::new(by).size(13.).color(subtle(ui)),by,width);
-                    if track.duration>0{
-                        ui.add(ProgressBar::new(track.pos as f32/track.duration as f32).desired_width(width).desired_height(4.).fill(c));
+    fn media(&mut self, ui: &mut Ui, d: &Data) {
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                let track = &d.track;
+                let c = purple(ui);
+                tile(ui, MUSIC, c, 54.);
+                let width = ui.available_width() - 155.;
+                ui.allocate_ui_with_layout(vec2(width, 50.), Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.;
+                    let name = if track.title.is_empty() {
+                        "No media playing"
+                    } else {
+                        &track.title
+                    };
+                    let by = if track.title.is_empty() {
+                        "Start playback in a Windows app"
+                    } else if track.artist.is_empty() {
+                        &track.app
+                    } else {
+                        &track.artist
+                    };
+                    single(ui, title(name, 16.), name, width);
+                    single(ui, RichText::new(by).size(13.).color(subtle(ui)), by, width);
+                    if track.duration > 0 {
+                        ui.add(
+                            ProgressBar::new(track.pos as f32 / track.duration as f32)
+                                .desired_width(width)
+                                .desired_height(4.)
+                                .fill(c),
+                        );
                     }
                 });
-                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                    for (id,icon,tip) in [
-                        ("skip","\u{e893}","Next"),
-                        ("play",if track.playing{"\u{e769}"}else{"\u{e768}"},if track.playing{"Pause"}else{"Play"}),
-                        ("prev","\u{e892}","Previous")
-                    ]{if icon_button(ui,icon,tip,id=="play"){tray::dispatch(&self.rt.bus,ui.ctx(),id)}}
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    for (id, icon, tip) in [
+                        ("skip", "\u{e893}", "Next"),
+                        (
+                            "play",
+                            if track.playing {
+                                "\u{e769}"
+                            } else {
+                                "\u{e768}"
+                            },
+                            if track.playing { "Pause" } else { "Play" },
+                        ),
+                        ("prev", "\u{e892}", "Previous"),
+                    ] {
+                        if icon_button(ui, icon, tip, id == "play") {
+                            tray::dispatch(&self.rt.bus, ui.ctx(), id)
+                        }
+                    }
                 });
             });
         });
     }
-    fn audio(&mut self,ui:&mut Ui,d:&Data){
-        tabs(ui,&["Mixer","Profiles","Media & OBS"],&mut self.audio_page);
-        match self.audio_page{
-            1=>self.profiles(ui,d),
-            2=>{self.media(ui,d);self.obs_controls(ui,d)},
-            _=>self.mixer(ui,d)
+    fn audio(&mut self, ui: &mut Ui, d: &Data) {
+        tabs(
+            ui,
+            &["Mixer", "Profiles", "Media & OBS"],
+            &mut self.audio_page,
+        );
+        match self.audio_page {
+            1 => self.profiles(ui, d),
+            2 => {
+                self.media(ui, d);
+                self.obs_controls(ui, d)
+            }
+            _ => self.mixer(ui, d),
         }
     }
-    fn mixer(&mut self,ui:&mut Ui,d:&Data){
-        ui.horizontal_wrapped(|ui|{
-            for (n,label) in MODES.iter().enumerate(){
-                if chip(ui,label,self.mode==n){self.mode=n}
+    fn mixer(&mut self, ui: &mut Ui, d: &Data) {
+        ui.horizontal_wrapped(|ui| {
+            for (n, label) in MODES.iter().enumerate() {
+                if chip(ui, label, self.mode == n) {
+                    self.mode = n
+                }
             }
-            ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                if link(ui,"Refresh audio"){let _=self.rt.bus.audio.send(Audio::Refresh);}
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if link(ui, "Refresh audio") {
+                    let _ = self.rt.bus.audio.send(Audio::Refresh);
+                }
             });
         });
         if !d.audio_error.is_empty() {
@@ -417,11 +572,33 @@ impl Control {
         if rows.is_empty() {
             card(ui, |ui| {
                 ui.add_space(18.);
-                ui.vertical_centered(|ui|{
-                    tile(ui,[OUTPUT,INPUT,APPS,ICONS[1]][self.mode],accent(ui),48.);
-                    heading(ui,["No output devices","No input devices","No active applications","No active game sessions"][self.mode]);
-                    caption(ui,if self.mode<2{"Connect an audio device or check Windows sound settings."}else{"Start playback in an app to see its volume controls here."});
-                    if action(ui,"Refresh devices"){let _=self.rt.bus.audio.send(Audio::Refresh);}
+                ui.vertical_centered(|ui| {
+                    tile(
+                        ui,
+                        [OUTPUT, INPUT, APPS, ICONS[1]][self.mode],
+                        accent(ui),
+                        48.,
+                    );
+                    heading(
+                        ui,
+                        [
+                            "No output devices",
+                            "No input devices",
+                            "No active applications",
+                            "No active game sessions",
+                        ][self.mode],
+                    );
+                    caption(
+                        ui,
+                        if self.mode < 2 {
+                            "Connect an audio device or check Windows sound settings."
+                        } else {
+                            "Start playback in an app to see its volume controls here."
+                        },
+                    );
+                    if action(ui, "Refresh devices") {
+                        let _ = self.rt.bus.audio.send(Audio::Refresh);
+                    }
                 });
                 ui.add_space(22.);
             })
@@ -438,46 +615,46 @@ impl Control {
             };
             card(ui, |ui| self.row(ui, r, label, true));
         }
-        card(ui,|ui|{
-            ui.collapsing("Favorite apps",|ui|{
-            ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    TextEdit::singleline(&mut self.favorite)
-                        .desired_width(160.)
-                        .hint_text("Application name"),
-                );
-                let name = self.favorite.trim().to_lowercase();
-                let name = name.trim_end_matches(".exe").trim();
-                if ui
-                    .add_enabled(
-                        !name.is_empty()
-                            && !self
-                                .draft
-                                .favorite_apps
-                                .iter()
-                                .any(|n| n.eq_ignore_ascii_case(name)),
-                        Button::new("Add favorite"),
-                    )
-                    .clicked()
-                {
-                    self.draft.favorite_apps.push(name.into());
-                    self.favorite.clear();
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                self.draft.favorite_apps.retain(|name| {
-                    !ui.button(format!("{name}  ×"))
-                        .on_hover_text("Remove favorite")
+        card(ui, |ui| {
+            ui.collapsing("Favorite apps", |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(
+                        TextEdit::singleline(&mut self.favorite)
+                            .desired_width(160.)
+                            .hint_text("Application name"),
+                    );
+                    let name = self.favorite.trim().to_lowercase();
+                    let name = name.trim_end_matches(".exe").trim();
+                    if ui
+                        .add_enabled(
+                            !name.is_empty()
+                                && !self
+                                    .draft
+                                    .favorite_apps
+                                    .iter()
+                                    .any(|n| n.eq_ignore_ascii_case(name)),
+                            Button::new("Add favorite"),
+                        )
                         .clicked()
+                    {
+                        self.draft.favorite_apps.push(name.into());
+                        self.favorite.clear();
+                    }
                 });
-            });
-            caption(ui,"Save settings to apply the list.");
+                ui.horizontal_wrapped(|ui| {
+                    self.draft.favorite_apps.retain(|name| {
+                        !ui.button(format!("{name}  ×"))
+                            .on_hover_text("Remove favorite")
+                            .clicked()
+                    });
+                });
+                caption(ui, "Save settings to apply the list.");
             });
         });
     }
-    fn profiles(&mut self,ui:&mut Ui,d:&Data){
+    fn profiles(&mut self, ui: &mut Ui, d: &Data) {
         card(ui, |ui| {
-            section(ui,PROFILE,"Audio profiles");
+            section(ui, PROFILE, "Audio profiles");
             ui.horizontal_wrapped(|ui| {
                 for name in d.profiles["profiles"]
                     .as_object()
@@ -514,8 +691,8 @@ impl Control {
                 }
             });
         });
-        card(ui,|ui|{
-            section(ui,ICONS[1],"Automation");
+        card(ui, |ui| {
+            section(ui, ICONS[1], "Automation");
             ui.horizontal_wrapped(|ui| {
                 for (id, label) in tray::FLAGS {
                     let mut on = d.rules[id] == true || d.profiles[id] == true;
@@ -537,10 +714,15 @@ impl Control {
             }
         });
     }
-    fn obs_controls(&mut self,ui:&mut Ui,d:&Data){
+    fn obs_controls(&mut self, ui: &mut Ui, d: &Data) {
         card(ui, |ui| {
-            section(ui,"\u{e714}", &d.obs.label());
-            if !d.obs.connected {caption(ui,"Open OBS Studio and enable its WebSocket server to use these controls.")}
+            section(ui, "\u{e714}", &d.obs.label());
+            if !d.obs.connected {
+                caption(
+                    ui,
+                    "Open OBS Studio and enable its WebSocket server to use these controls.",
+                )
+            }
             ui.add_enabled_ui(d.obs.connected, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (id, s) in [
@@ -580,15 +762,6 @@ impl Control {
         });
     }
     fn gallery(&mut self, ui: &mut Ui, d: &Data, clock: bool) {
-        if !clock {
-            ui.horizontal_wrapped(|ui| {
-                for (i, name) in SCENES.iter().enumerate() {
-                    if chip(ui, name, self.scene == i) {
-                        self.scene = i
-                    }
-                }
-            });
-        }
         let page = if clock {
             &mut self.clock_page
         } else {
@@ -604,9 +777,14 @@ impl Control {
                 if chip(ui, "Follow device", self.draft.device_theme_id.is_none()) {
                     self.draft.device_theme_id = None
                 }
-                caption(ui,&d.theme);
+                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                    ComboBox::from_id_salt("gallery-scene").selected_text(SCENES[self.scene]).width(100.).show_ui(ui,|ui|{
+                        for (i,name) in SCENES.iter().enumerate(){ui.selectable_value(&mut self.scene,i,*name);}
+                    });
+                    caption(ui,"Preview");
+                });
             } else {
-                caption(ui,"Live preview   ·   320 × 240");
+                caption(ui, "Live preview   ·   320 × 240");
             }
         });
         let start = *page * 8;
@@ -631,41 +809,29 @@ impl Control {
                     };
                     let name = if clock { CLOCKS[i] } else { THEMES[i] };
                     let tex = self.texture(ui, clock, i);
-                    let w = width - 18.;
-                    let result = Frame::new()
-                        .fill(ui.visuals().faint_bg_color)
-                        .inner_margin(7)
-                        .corner_radius(10)
-                        .stroke(Stroke::new(
-                            2.0_f32,
-                            if chosen {
-                                accent(ui)
-                            } else {
-                                ui.visuals().widgets.noninteractive.bg_stroke.color
-                            },
-                        ))
-                        .show(ui, |ui| {
-                            ui.vertical(|ui| {
-                                ui.set_width(w);
-                                ui.add(Image::new((tex, vec2(w, w * 0.75))).corner_radius(5));
-                                ui.label(RichText::new(format!("{:02}   {name}", i + 1)).color(
-                                    if chosen {
-                                        accent(ui)
-                                    } else {
-                                        ui.visuals().text_color()
-                                    },
-                                ));
-                            });
-                        });
-                    if ui
-                        .interact(
-                            result.response.rect,
-                            ui.id().with(("choose", i)),
-                            Sense::click(),
-                        )
+                    let w=width-20.;
+                    let response=ui.add_sized([width,w*0.75+49.],Button::new("").frame(false))
                         .on_hover_cursor(CursorIcon::PointingHand)
-                        .clicked()
-                    {
+                        .on_hover_text(if supported{name}else{"Requires newer firmware"});
+                    response.widget_info(||WidgetInfo::selected(WidgetType::SelectableLabel,ui.is_enabled(),chosen,name));
+                    let rect=response.rect;
+                    let highlighted=response.hovered()||response.has_focus();
+                    let edge=if chosen||highlighted{accent(ui)}else{ui.visuals().window_stroke.color};
+                    let fill=if chosen{ui.visuals().selection.bg_fill}else if highlighted{ui.visuals().faint_bg_color}else{surface(ui)};
+                    ui.painter().rect_filled(rect,12,fill);
+                    ui.painter().rect_stroke(rect,12,Stroke::new(if chosen{2.0_f32}else{1.0_f32},edge),StrokeKind::Inside);
+                    let image_size=vec2(w,w*0.75);
+                    Image::new((tex,image_size)).corner_radius(7).paint_at(ui,Rect::from_min_size(rect.min+vec2(10.,10.),image_size));
+                    let y=rect.bottom()-20.;
+                    let small=w<145.;
+                    if !small{
+                        ui.painter().text(pos2(rect.left()+11.,y),Align2::LEFT_CENTER,format!("{:02}",i+1),FontId::proportional(12.),subtle(ui));
+                    }
+                    ui.painter().text(pos2(rect.left()+if small{10.}else{35.},y),Align2::LEFT_CENTER,name,bold(if small{12.5}else{14.}),if chosen{accent(ui)}else{ui.visuals().text_color()});
+                    if chosen{
+                        ui.painter().text(pos2(rect.right()-18.,y),Align2::CENTER_CENTER,CHECK,icon_font(14.),accent(ui));
+                    }
+                    if response.clicked(){
                         if !supported {
                             self.rt.bus.note("This style requires newer firmware")
                         } else if clock {
@@ -680,13 +846,14 @@ impl Control {
                 }
             });
         if clock {
-            ui.horizontal_wrapped(|ui| {
+            card(ui,|ui|ui.horizontal_wrapped(|ui| {
+                glyph(ui,ICONS[2],accent(ui),17.);
                 ui.label("Show clock after");
                 ui.add(
                     DragValue::new(&mut self.draft.settings.clock_standby_minutes).suffix(" min"),
                 );
-                caption(ui,"0 disables standby clock");
-            });
+                caption(ui,"Set to 0 to disable standby.");
+            }).inner);
         } else {
             ui.horizontal_wrapped(|ui| {
                 if ui
@@ -710,11 +877,14 @@ impl Control {
                 }
                 ui.label(&d.theme);
             });
-            caption(ui,"The selection is sent when you save. Touch calibration stays on the device.");
+            caption(
+                ui,
+                "Save settings to apply the theme. Calibrate touch on the device.",
+            );
         }
     }
     fn device(&mut self, ui: &mut Ui, d: &Data) {
-        tabs(ui,&["Appearance","LED & controls"],&mut self.sub);
+        tabs(ui, &["Appearance", "LED & controls"], &mut self.sub);
         if self.sub == 0 {
             self.gallery(ui, d, false);
             return;
@@ -722,7 +892,7 @@ impl Control {
         let s = &mut self.draft.settings;
         let old = s.led();
         card(ui, |ui| {
-            section(ui,"\u{e706}","Light bar");
+            section(ui, "\u{e706}", "Light bar");
             ui.horizontal_wrapped(|ui| {
                 ui.label("Standby effect");
                 ComboBox::from_id_salt("led")
@@ -745,7 +915,10 @@ impl Control {
                     ui.color_edit_button_srgb(color);
                 }
             });
-            caption(ui,"Color and brightness preview lasts 10 seconds on firmware 0.5.1 or newer.");
+            caption(
+                ui,
+                "Color and brightness preview lasts 10 seconds on firmware 0.5.1 or newer.",
+            );
         });
         if old != s.led() && d.fw.is_some_and(|v| v >= [0, 5, 1]) {
             let generation = self.rt.bus.epoch();
@@ -753,7 +926,7 @@ impl Control {
             self.preview = Some((generation, Instant::now()))
         }
         card(ui, |ui| {
-            section(ui,ICONS[5],"Controls and sleep");
+            section(ui, ICONS[5], "Controls and sleep");
             ui.add(
                 Slider::new(&mut s.acceleration_percentage, 0..=100)
                     .suffix("%")
@@ -776,7 +949,7 @@ impl Control {
     }
     fn settings(&mut self, ui: &mut Ui, d: &Data) {
         card(ui, |ui| {
-            section(ui,"\u{e790}","Desktop colors");
+            section(ui, "\u{e790}", "Desktop colors");
             ui.horizontal_wrapped(|ui| {
                 for name in COLORS {
                     if chip(ui, name, self.draft.desktop_palette == name) {
@@ -791,7 +964,7 @@ impl Control {
             );
         });
         card(ui, |ui| {
-            section(ui,USB,"USB connection");
+            section(ui, USB, "USB connection");
             ui.horizontal_wrapped(|ui| {
                 ui.label("Preferred port");
                 ui.add(
@@ -819,7 +992,7 @@ impl Control {
             ui.label(&d.link);
         });
         card(ui, |ui| {
-            section(ui,ICONS[4],"Update preferences");
+            section(ui, ICONS[4], "Update preferences");
             ui.checkbox(
                 &mut self.draft.auto_update_enabled,
                 "Check for new desktop versions",
@@ -831,7 +1004,7 @@ impl Control {
             caption(ui,"Desktop 0.6.1 works with firmware 0.5.3. Flashing is unnecessary on an up-to-date device.");
         });
         card(ui, |ui| {
-            section(ui,"\u{e9d9}","Diagnostics");
+            section(ui, "\u{e9d9}", "Diagnostics");
             ui.horizontal_wrapped(|ui| {
                 for (id, label) in [
                     ("copy", "Copy diagnostics"),
@@ -848,7 +1021,38 @@ impl Control {
     fn updates(&mut self, ui: &mut Ui, d: &Data) {
         let b = &self.rt.bus;
         let state = &d.update;
-        ui.horizontal_wrapped(|ui| {
+        card(ui,|ui|{
+            ui.horizontal_wrapped(|ui|{
+                tile(ui,PC,accent(ui),40.);
+                ui.vertical(|ui|{
+                    ui.spacing_mut().item_spacing.y=1.;
+                    heading(ui,"VuNMix Desktop");
+                    caption(ui,concat!("Version ",env!("CARGO_PKG_VERSION"),"    ·    Windows x64"));
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                    ui.add_enabled_ui(!state.busy,|ui|{
+                        if action(ui,"Check for updates"){
+                            updates::start(b,Task::Check);
+                        }
+                    });
+                });
+            });
+            if !state.status.is_empty(){ui.label(&state.status);}
+            if state.busy{ui.add(ProgressBar::new(state.progress).animate(true));}
+            ui.horizontal_wrapped(|ui|{
+                ui.add_enabled_ui(!state.busy,|ui|{
+                    if let Some(a)=&state.desktop{
+                        if ui.button(format!("Download {}", display(a.v))).clicked(){updates::start(b,Task::Get(a.clone()))}
+                    }
+                    if let Some((path,hash))=&state.installer{
+                        if ui.button("Install and exit").clicked(){
+                            match updates::install(path,hash){
+                                Ok(())=>self.exit=true,
+                                Err(e)=>b.note(e.to_string())
+                            }
+                        }
+                    }
+                });
             if ui.button("Backup settings…").clicked() {
                 if let Some(path) = host::file_dialog(true) {
                     let src = b.store.path("config.json");
@@ -874,48 +1078,56 @@ impl Control {
                 && state.automatic
                 && state.progress < 0.55
                 && ui.button("Cancel automatic update").clicked()
-            {
-                b.get().update.cancel = true;
-            }
+            { b.get().update.cancel = true; }
+            });
         });
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(!state.busy, Button::new("Check for updates"))
-                .clicked()
-            {
-                updates::start(b, Task::Check)
-            }
-            ui.label(&state.status);
-        });
-        if state.busy {
-            ui.add(ProgressBar::new(state.progress).animate(true));
-        }
         ui.add_enabled_ui(!state.busy,|ui|{
- card(ui,|ui|{heading(ui,"VuNMix Desktop   ·   0.6.1");
- ui.label("Windows x64   /   Rust");
- if let Some(a)=&state.desktop{if ui.button(format!("Download {}",display(a.v))).clicked(){updates::start(b,Task::Get(a.clone()))}}
- if let Some((path,hash))=&state.installer{if ui.button("Install and exit").clicked(){match updates::install(path,hash){Ok(())=>self.exit=true,Err(e)=>b.note(e.to_string())}}}
- });
- card(ui,|ui|{heading(ui,"Device firmware");
- ui.label(format!("Installed   {}     /     Compatible   0.5.3",d.fw.map(display).unwrap_or_else(||if d.port.is_some(){d.link.clone()}else{"Disconnected".into()})));
- if !state.firmware.is_empty(){
- self.chosen=self.chosen.min(state.firmware.len()-1);
- ui.horizontal_wrapped(|ui|{
- ComboBox::from_id_salt("release").selected_text(display(state.firmware[self.chosen].v)).show_ui(ui,|ui|{for (i,a) in state.firmware.iter().enumerate(){ui.selectable_value(&mut self.chosen,i,display(a.v));}});
- if ui.add_enabled(d.port.is_some(),Button::new("Download and flash")).clicked(){self.confirm=updates::prepare(b,Task::Get(state.firmware[self.chosen].clone()))}
- });
- }
- ui.separator();ui.label("Local ESP32-S3 application image");
- if ui.button("Browse for firmware…").clicked(){if let Some(path)=host::file_dialog(false){self.local=path.to_string_lossy().into_owned()}}
- ui.add(TextEdit::singleline(&mut self.local).hint_text("Drop a .bin file here or enter its path").desired_width(f32::INFINITY));
- ui.horizontal_wrapped(|ui|{
- let selected=!self.local.trim().is_empty();
- if ui.add_enabled(selected&&d.port.is_some(),Button::new("Flash local file")).clicked(){self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),false))}
- if ui.add_enabled(selected,Button::new("Recover via ROM")).clicked(){self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),true))}
- });
- caption(ui,"Only flash trusted VuNMix firmware. Recovery needs the saved USB serial number of this board.");
- });
- });
+            card(ui,|ui|{
+                ui.horizontal(|ui|{
+                    tile(ui,USB,mint(ui),40.);
+                    ui.vertical(|ui|{
+                        ui.spacing_mut().item_spacing.y=1.;
+                        heading(ui,"Device firmware");
+                        let installed=d.fw.map(|v|format!("Installed {}",display(v))).unwrap_or_else(||if d.port.is_some(){d.link.clone()}else{"Device offline".into()});
+                        caption(ui,format!("{installed}    ·    Compatible with 0.5.3"));
+                    });
+                });
+                if !state.firmware.is_empty(){
+                    self.chosen=self.chosen.min(state.firmware.len()-1);
+                    ui.horizontal_wrapped(|ui|{
+                        ComboBox::from_id_salt("release").selected_text(display(state.firmware[self.chosen].v)).show_ui(ui,|ui|{
+                            for (i,a) in state.firmware.iter().enumerate(){
+                                ui.selectable_value(&mut self.chosen,i,display(a.v));
+                            }
+                        });
+                        if ui.add_enabled(d.port.is_some(),Button::new("Download and flash")).clicked(){
+                            self.confirm=updates::prepare(b,Task::Get(state.firmware[self.chosen].clone()))
+                        }
+                    });
+                }else if d.fw.is_none(){
+                    caption(ui,"Connect VuNMix over USB to check the installed version.");
+                }
+            });
+            card(ui,|ui|{
+                section(ui,"\u{e8b7}","Local firmware");
+                ui.horizontal(|ui|{
+                    ui.add(TextEdit::singleline(&mut self.local).hint_text("Drop an ESP32-S3 .bin file here or enter its path").desired_width(ui.available_width()-125.));
+                    if ui.button("Browse…").clicked(){
+                        if let Some(path)=host::file_dialog(false){self.local=path.to_string_lossy().into_owned()}
+                    }
+                });
+                ui.horizontal_wrapped(|ui|{
+                    let selected=!self.local.trim().is_empty();
+                    if ui.add_enabled(selected&&d.port.is_some(),Button::new("Flash local file")).clicked(){
+                        self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),false))
+                    }
+                    if ui.add_enabled(selected,Button::new("Recover via ROM")).clicked(){
+                        self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),true))
+                    }
+                });
+                caption(ui,"Only use trusted VuNMix firmware. Recovery requires the saved USB serial number.");
+            });
+        });
     }
     fn preview_off(&mut self) {
         if let Some((e, _)) = self.preview.take() {
@@ -982,15 +1194,17 @@ impl eframe::App for Control {
             self.smoke_frame(ctx)
         }
         let mut d = self.rt.bus.get().clone();
-        if let Some(case)=review::case(self.smoke){
-            if case=="demo"||case=="compact"{
+        if let Some(case) = review::case(self.smoke) {
+            if case == "demo" || case == "compact" {
                 review::fixture(&mut d);
-                if self.page==1 && case=="compact"{self.audio_page=1}
+                if self.page == 1 && case == "compact" {
+                    self.audio_page = 1
+                }
             }
-            if case=="alternate"{
-                self.clock_page=1;
-                self.device_page=1;
-                self.audio_page=2;
+            if case == "alternate" {
+                self.clock_page = 1;
+                self.device_page = 1;
+                self.audio_page = 2;
             }
         }
         self.app_icons
@@ -1054,55 +1268,89 @@ impl eframe::App for Control {
         if self.page != 3 || self.sub == 0 {
             self.preview_off()
         }
-        let tight=ctx.screen_rect().height()<560.;
-        let auto=ctx.screen_rect().width()<900.;
-        let narrow=self.collapsed||auto;
-        let rail=if ctx.style().visuals.panel_fill==Color32::BLACK {Color32::BLACK}else if ctx.style().visuals.dark_mode{rgb(0x0c111a)}else{Color32::WHITE};
+        let tight = ctx.screen_rect().height() < 560.;
+        let auto = ctx.screen_rect().width() < 900.;
+        let narrow = self.collapsed || auto;
+        let rail = if ctx.style().visuals.panel_fill == Color32::BLACK {
+            Color32::BLACK
+        } else if ctx.style().visuals.dark_mode {
+            rgb(0x0c111a)
+        } else {
+            Color32::WHITE
+        };
         SidePanel::left("nav")
             .resizable(false)
-            .exact_width(if narrow {66.} else {184.})
-            .frame(Frame::new().fill(rail).inner_margin(Margin::symmetric(if narrow{10}else{12},if tight{8}else{14})))
-            .show(ctx,|ui|{
-                ui.spacing_mut().item_spacing.y=if tight{3.}else{5.};
-                ui.horizontal(|ui|{
+            .exact_width(if narrow { 66. } else { 184. })
+            .frame(Frame::new().fill(rail).inner_margin(Margin::symmetric(
+                if narrow { 10 } else { 12 },
+                if tight { 8 } else { 14 },
+            )))
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing.y = if tight { 3. } else { 5. };
+                ui.horizontal(|ui| {
                     ui.add_space(5.);
-                    ui.add(Image::new((self.logo.id(),vec2(36.,36.))));
-                    if !narrow{
-                        ui.vertical(|ui|{
-                            ui.spacing_mut().item_spacing.y=0.;
-                            ui.label(title("VuNMix",21.));
+                    ui.add(Image::new((self.logo.id(), vec2(36., 36.))));
+                    if !narrow {
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.;
+                            ui.label(title("VuNMix", 21.));
                             ui.label(RichText::new("Control Center").size(12.).color(subtle(ui)));
                         });
                     }
                 });
-                ui.add_space(if tight{6.}else{23.});
-                for (i,label) in NAV.iter().enumerate(){
-                    if i==4 {ui.add_space(if tight{0.}else{7.});ui.separator();ui.add_space(if tight{0.}else{7.});}
-                    if nav(ui,ICONS[i],label,i==self.page,narrow){
-                        self.page=i;
+                ui.add_space(if tight { 6. } else { 23. });
+                for (i, label) in NAV.iter().enumerate() {
+                    if i == 4 {
+                        ui.add_space(if tight { 0. } else { 7. });
+                        ui.separator();
+                        ui.add_space(if tight { 0. } else { 7. });
+                    }
+                    if nav(ui, ICONS[i], label, i == self.page, narrow) {
+                        self.page = i;
                     }
                 }
-                ui.with_layout(Layout::bottom_up(Align::LEFT),|ui|{
-                    if !narrow&&!tight{
-                        ui.horizontal(|ui|{
+                ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
+                    if !narrow && !tight {
+                        ui.horizontal(|ui| {
                             ui.add_space(10.);
-                            ui.label(RichText::new(concat!("Desktop    v",env!("CARGO_PKG_VERSION"))).size(12.).color(subtle(ui)));
+                            ui.label(
+                                RichText::new(concat!("Desktop    v", env!("CARGO_PKG_VERSION")))
+                                    .size(12.)
+                                    .color(subtle(ui)),
+                            );
                         });
                         ui.add_space(5.);
                     }
-                    if ui.add_enabled_ui(!d.update.busy,|ui|nav(ui,"\u{e7e8}","Exit VuNMix",false,narrow)).inner{
-                        self.exit=true;
+                    if ui
+                        .add_enabled_ui(!d.update.busy, |ui| {
+                            nav(ui, "\u{e7e8}", "Exit VuNMix", false, narrow)
+                        })
+                        .inner
+                    {
+                        self.exit = true;
                         ctx.request_repaint()
                     }
-                    if !auto && nav(ui,if narrow{"\u{e76c}"}else{"\u{e76b}"},if narrow{"Expand"}else{"Collapse"},false,narrow){
-                        self.collapsed=!self.collapsed;
+                    if !auto
+                        && nav(
+                            ui,
+                            if narrow { "\u{e76c}" } else { "\u{e76b}" },
+                            if narrow { "Expand" } else { "Collapse" },
+                            false,
+                            narrow,
+                        )
+                    {
+                        self.collapsed = !self.collapsed;
                     }
                 });
             });
         TopBottomPanel::bottom("save")
             .frame(
                 Frame::new()
-                    .inner_margin(Margin::symmetric(if narrow{14}else{23}, if tight{8}else{12})).fill(rail),
+                    .inner_margin(Margin::symmetric(
+                        if narrow { 14 } else { 23 },
+                        if tight { 8 } else { 12 },
+                    ))
+                    .fill(rail),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -1116,49 +1364,89 @@ impl eframe::App for Control {
                     } else {
                         &d.theme
                     };
-                    let notice_color=if self.save_error.is_some()||dirty {warm(ui)}else{subtle(ui)};
-                    glyph(ui,if self.save_error.is_some(){"\u{e7ba}"}else if dirty{"\u{e70f}"}else{"\u{e946}"},notice_color,15.);
-                    single(ui,RichText::new(label).size(13.).color(notice_color),label,ui.available_width()-225.);
-                    ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                    let notice_color = if self.save_error.is_some() || dirty {
+                        warm(ui)
+                    } else {
+                        subtle(ui)
+                    };
+                    glyph(
+                        ui,
+                        if self.save_error.is_some() {
+                            "\u{e7ba}"
+                        } else if dirty {
+                            "\u{e70f}"
+                        } else {
+                            "\u{e946}"
+                        },
+                        notice_color,
+                        15.,
+                    );
+                    single(
+                        ui,
+                        RichText::new(label).size(13.).color(notice_color),
+                        label,
+                        ui.available_width() - 225.,
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.add_enabled_ui(!d.update.busy, |ui| {
-                            if action(ui,"Save settings"){
+                            if action(ui, "Save settings") {
                                 self.preview_off();
-                                self.save_error=self.rt.bus.save(self.draft.clone()).err().map(|e|{
-                                    log::error!("Save failed {e:#}");
-                                    format!("Save failed · {e:#}")
-                                })
+                                self.save_error =
+                                    self.rt.bus.save(self.draft.clone()).err().map(|e| {
+                                        log::error!("Save failed {e:#}");
+                                        format!("Save failed · {e:#}")
+                                    })
                             }
                         });
-                    if ui.add_enabled(dirty, Button::new("Discard")).clicked() {
-                        self.draft = d.cfg.clone();
-                        self.save_error = None;
-                        theme(ctx, &self.draft.desktop_palette);
-                        self.preview_off()
-                    }
+                        if ui.add_enabled(dirty, Button::new("Discard")).clicked() {
+                            self.draft = d.cfg.clone();
+                            self.save_error = None;
+                            theme(ctx, &self.draft.desktop_palette);
+                            self.preview_off()
+                        }
                     });
                 });
             });
         CentralPanel::default()
             .frame(
                 Frame::new()
-                    .inner_margin(Margin::symmetric(if narrow{14}else{24}, if tight{10}else{17}))
+                    .inner_margin(Margin::symmetric(
+                        if narrow { 14 } else { 24 },
+                        if tight { 10 } else { 17 },
+                    ))
                     .fill(ctx.style().visuals.panel_fill),
             )
             .show(ctx, |ui| {
-                ui.horizontal(|ui|{
-                    ui.vertical(|ui|{
-                        ui.set_width((ui.available_width()-210.).max(200.));
-                        ui.spacing_mut().item_spacing.y=1.;
-                        ui.label(title(NAV[self.page],if tight{22.}else{27.}));
-                        if !tight {ui.label(RichText::new(NAV_TAG[self.page]).size(13.5).color(subtle(ui)));}
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                        if icon_button(ui,RELOAD,"Reconnect USB device",false){
-                            let _=self.rt.bus.device.send(Device::Reconnect);
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width((ui.available_width() - 210.).max(200.));
+                        ui.spacing_mut().item_spacing.y = 1.;
+                        ui.label(title(NAV[self.page], if tight { 22. } else { 27. }));
+                        if !tight {
+                            ui.label(
+                                RichText::new(NAV_TAG[self.page])
+                                    .size(13.5)
+                                    .color(subtle(ui)),
+                            );
                         }
-                        let (c,name)=if d.fw.is_some(){(mint(ui),"Connected")}else{(warm(ui),"Offline")};
-                        let badge=Button::new(title(format!("●   {name}"),13.) .color(c)).fill(tint(ui,c)).stroke(Stroke::new(1.,tint(ui,c).lerp_to_gamma(c,0.28))).corner_radius(16).min_size(vec2(94.,31.));
-                        if ui.add(badge).on_hover_text(&d.link).clicked(){self.page=5}
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if icon_button(ui, RELOAD, "Reconnect USB device", false) {
+                            let _ = self.rt.bus.device.send(Device::Reconnect);
+                        }
+                        let (c, name) = if d.fw.is_some() {
+                            (mint(ui), "Connected")
+                        } else {
+                            (warm(ui), "Offline")
+                        };
+                        let badge = Button::new(title(format!("●   {name}"), 13.).color(c))
+                            .fill(tint(ui, c))
+                            .stroke(Stroke::new(1.0_f32, tint(ui, c).lerp_to_gamma(c, 0.28)))
+                            .corner_radius(16)
+                            .min_size(vec2(94., 31.));
+                        if ui.add(badge).on_hover_text(&d.link).clicked() {
+                            self.page = 5
+                        }
                     });
                 });
                 if !d.recovery_warning.is_empty() {
@@ -1177,10 +1465,10 @@ impl eframe::App for Control {
                         }
                     });
                 }
-                ui.add_space(if tight{1.}else{6.});
+                ui.add_space(if tight { 1. } else { 6. });
                 ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .id_salt(("page", self.page,self.audio_page,self.sub,self.mode))
+                    .id_salt(("page", self.page, self.audio_page, self.sub, self.mode))
                     .show(ui, |ui| match self.page {
                         0 => self.overview(ui, &d),
                         1 => self.audio(ui, &d),
@@ -1261,7 +1549,11 @@ pub fn launch(rt: Runtime, smoke: bool) -> anyhow::Result<()> {
     let mut options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_title("VuNMix · Windows Control Center")
-            .with_inner_size(if review::case(smoke).as_deref()==Some("compact"){[680.,470.]}else{[1090.,720.]})
+            .with_inner_size(if review::case(smoke).as_deref() == Some("compact") {
+                [680., 470.]
+            } else {
+                [1090., 720.]
+            })
             .with_min_inner_size([680., 470.])
             .with_visible(!hidden)
             .with_icon(IconData {
