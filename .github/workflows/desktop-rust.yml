@@ -63,6 +63,19 @@ jobs:
         run: ./package.ps1
       - run: python core/tests/screens.py
       - run: python core/tests/imports.py
+      - name: Exercise Python 0.5.3 against the staged setup and SHA256SUMS
+        run: python core/tests/feed_061.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 879835ac302b5478e46a262a8cb44b9cc7210e32
+          path: client060
+          persist-credentials: false
+      - name: Run the original Rust 0.6.0 release selector
+        run: |
+          $env:VUNMIX_FEED = "$pwd/candidate.json"
+          $env:CARGO_TARGET_DIR = "$pwd/target"
+          Add-Content ../client060/desktop-rs/app/src/updates.rs (Get-Content core/tests/legacy_060.inc -Raw)
+          cargo test --manifest-path ../client060/desktop-rs/Cargo.toml --locked -p vunmix-desktop upgrade_061 -- --nocapture
       - uses: actions/upload-artifact@v4
         with:
           name: VuNMix-Windows-0.6.1
@@ -77,3 +90,25 @@ jobs:
           name: windows-screens
           path: desktop-rs/screens/*.png
           if-no-files-found: ignore
+  handoff:
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: VuNMix-Windows-0.6.1
+          path: desktop-rs/dist
+      - name: Test both original installers, the firmware interlock and automatic restart
+        run: |
+          python desktop-rs/core/tests/feed_061.py
+          if ($LASTEXITCODE) { throw 'Invalid legacy feed' }
+          ./desktop-rs/core/tests/handoff.ps1
+      - if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem desktop-rs/*.log | ForEach-Object {Get-Content $_ -Tail 25}
+          Get-Content "$env:LOCALAPPDATA/VuNMix/rust-preview/vunmix.log" -Tail 10 -ErrorAction SilentlyContinue

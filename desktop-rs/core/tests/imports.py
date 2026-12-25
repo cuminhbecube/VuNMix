@@ -45,7 +45,7 @@ for label,(name,text) in cases.items():
         print("CASE",label,"Python=opened","RustExit",r.returncode,"originalIntact",path.read_text()==text)
         if r.returncode:
             print("CAUSE",(data/"rust-preview"/"vunmix.log").read_text().splitlines()[-1])
-        elif name=="profiles":
+        elif label=="old-profiles":
             print("CHECK",label,"Rust auto",json.loads((data/"rust-preview"/path.name).read_text())["auto_switch_enabled"])
         assert r.returncode==0, label
         if label=="old-profiles":

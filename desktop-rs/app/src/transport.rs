@@ -21,15 +21,19 @@ use vunmix_windows::{
 };
 
 // Firmware 0.5.3 ignores volume writes for 500 ms after knob motion.
-const DEVICE_SETTLE_MS:u64=550;
+const DEVICE_SETTLE_MS: u64 = 550;
 trait Link {
-    fn stats(&self)->String{String::new()}
+    fn stats(&self) -> String {
+        String::new()
+    }
     fn port(&self) -> &device::Port;
     fn send(&mut self, p: Packet) -> Result<()>;
     fn poll(&mut self) -> Result<Vec<Packet>>;
 }
 impl Link for Usb {
-    fn stats(&self)->String{Usb::stats(self)}
+    fn stats(&self) -> String {
+        Usb::stats(self)
+    }
     fn port(&self) -> &device::Port {
         &self.port
     }
@@ -54,16 +58,37 @@ fn batch(usb: &mut impl Link, packets: Vec<Packet>) -> Result<()> {
     }
     Ok(())
 }
-fn identity(b: &Bus) -> String {
+fn identity(b: &Bus) -> (String,String) {
     let path = b.store.path("device_identity.json");
     let old = b.store.0.parent().unwrap().join("device_identity.json");
     let data = std::fs::read(path)
         .or_else(|_| std::fs::read(old))
         .unwrap_or_default();
-    serde_json::from_slice::<serde_json::Value>(&data).unwrap_or_default()["serial_number"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned()
+    let v=serde_json::from_slice::<serde_json::Value>(&data).unwrap_or_default();
+    (v["serial_number"].as_str().unwrap_or_default().into(),v["location"].as_str().unwrap_or_default().into())
+}
+#[derive(Debug)]
+struct Incompatible([u32;3]);
+impl std::fmt::Display for Incompatible{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{write!(f,"Unsupported protocol · firmware {}",updates::display(self.0))}
+}
+impl std::error::Error for Incompatible{}
+fn update_only(b:&Bus,port:&device::Port,fw:[u32;3],rx:&Receiver<Device>)->Result<Option<updates::Image>>{
+    {
+        let mut d=b.get();
+        d.port=Some(port.clone());
+        d.link=format!("{} · {} · firmware update only",port.name,updates::display(fw));
+        if d.update.expected.take().is_some(){d.update.finish("Unsupported protocol after reboot")}
+    }
+    while !b.quit() && device::ports().contains(port){
+        match rx.recv_timeout(Duration::from_millis(450)){
+            Ok(Device::Reconnect)=>break,
+            Ok(Device::Flash(img)) if &img.port==port =>return Ok(Some(img)),
+            Ok(Device::Flash(_))=>b.get().update.finish("Board changed"),
+            _=>()
+        }
+    }
+    Ok(None)
 }
 fn handshake(b: &Bus, usb: &mut impl Link) -> Result<[u32; 3]> {
     let start = Instant::now();
@@ -73,7 +98,11 @@ fn handshake(b: &Bus, usb: &mut impl Link) -> Result<[u32; 3]> {
         while t.elapsed().as_millis() < 850 && !b.quit() {
             for p in usb.poll()? {
                 if p.0 == TEST {
-                    return greeting(&p.1).context("Firmware protocol mismatch");
+                    if let Some(v)=greeting(&p.1){return Ok(v)}
+                    if let Ok(s)=std::str::from_utf8(&p.1){
+                        if let Some(v)=vunmix_core::version(s.trim_end_matches(char::from(0)).split(';').next().unwrap_or("")){return Err(Incompatible(v).into())}
+                    }
+                    anyhow::bail!("Firmware protocol mismatch");
                 }
             }
             thread::sleep(Duration::from_millis(15))
@@ -83,6 +112,10 @@ fn handshake(b: &Bus, usb: &mut impl Link) -> Result<[u32; 3]> {
 }
 fn configure(b: &Bus, usb: &mut impl Link, fw: [u32; 3], theme: &mut Theme) -> Result<()> {
     let cfg = b.get().cfg.clone();
+    if !b.get().recovery_warning.is_empty(){
+        theme.sync(fw,None);
+        return Ok(());
+    }
     usb.send(Packet(SETTINGS, cfg.settings.pack(fw)))?;
     theme.sync(fw, cfg.device_theme_id);
     Ok(())
@@ -189,14 +222,14 @@ fn connected(
         let ms = start.elapsed().as_millis() as u64;
         ensure!(ms - ack < 8000, "Lost heartbeat");
         if ms >= heartbeat {
-            b.get().serial_stats=usb.stats();
+            b.get().serial_stats = usb.stats();
             usb.send(Packet(OK, vec![]))?;
             heartbeat = ms + 2000
         }
         for msg in rx.try_iter().take(24) {
             match msg {
                 Device::Reconnect => return Ok(None),
-                Device::QueryTheme =>theme.sync(fw,None),
+                Device::QueryTheme => theme.sync(fw, None),
                 Device::Settings => configure(b, usb, fw, &mut theme)?,
                 Device::Led(e, data) if fw >= [0, 5, 1] && e == epoch => {
                     usb.send(Packet(LED, data))?
@@ -252,7 +285,11 @@ fn connected(
                     }
                 }
                 CONTROL if data.len() == 1 => {
-                    if data[0]==10 {let _=b.audio.send(Audio::Next);}else{let _ = b.media.send(data[0]);}
+                    if data[0] == 10 {
+                        let _ = b.audio.send(Audio::Next);
+                    } else {
+                        let _ = b.media.send(data[0]);
+                    }
                 }
                 THEME | EXT => theme.ack(cmd, &data),
                 _ => (),
@@ -300,37 +337,52 @@ fn connected(
         thread::sleep(Duration::from_millis(10));
     }
 }
-fn expire_verification(b:&Bus,deadline:&mut Option<Instant>){
-    let mut d=b.get();
-    if d.update.expected.is_none(){*deadline=None;return}
-    if deadline.is_some_and(|t|Instant::now()>=t){
-        d.update.expected=None;
-        d.update.finish("Verification timed out · check cable and device");
-        *deadline=None;
+fn expire_verification(b: &Bus, deadline: &mut Option<Instant>) {
+    let mut d = b.get();
+    if d.update.expected.is_none() {
+        *deadline = None;
+        return;
+    }
+    if deadline.is_some_and(|t| Instant::now() >= t) {
+        d.update.expected = None;
+        d.update
+            .finish("Verification timed out · check cable and device");
+        *deadline = None;
     }
 }
 pub fn run(b: Bus, rx: Receiver<Device>) {
-    let mut serial = identity(&b);
+    let (mut serial,mut location) = identity(&b);
     let mut prefer = b.get().cfg.com_port.clone();
     let mut deadline = None;
     while !b.quit() {
-        expire_verification(&b,&mut deadline);
+        expire_verification(&b, &mut deadline);
         let cfg = b.get().cfg.clone();
         if prefer != cfg.com_port {
-            serial.clear();
+            serial.clear();location.clear();
             prefer = cfg.com_port.clone()
         }
         let ports = device::ports();
         b.get().ports = ports.iter().map(|p| p.name.clone()).collect();
         let result = (|| -> Result<Option<updates::Image>> {
-            let mut usb = Usb::connect(&prefer, &serial)?;
-            let fw = handshake(&b, &mut usb)?;
+            let mut usb = Usb::connect(&prefer, &serial,&location)?;
+            let fw = match handshake(&b,&mut usb){
+                Ok(fw)=>fw,
+                Err(e)=>{
+                    if let Some(v)=e.downcast_ref::<Incompatible>(){
+                        if usb.port.known && !usb.port.serial.is_empty() && (usb.port.serial==serial || usb.port.name.eq_ignore_ascii_case(&prefer)){
+                            return update_only(&b,&usb.port,v.0,&rx)
+                        }
+                    }
+                    return Err(e)
+                }
+            };
+            location=device::location(&usb.port).unwrap_or_default();
             if !usb.port.serial.is_empty() {
                 serial = usb.port.serial.clone()
             }
             let _ = atomic(
                 &b.store.path("device_identity.json"),
-                &serde_json::json!({"serial_number":serial,"port":usb.port.name}),
+                &serde_json::json!({"serial_number":serial,"location":location,"port":usb.port.name}),
             );
             log::info!("Verified {} firmware {:?}", usb.port.name, fw);
             connected(&b, &mut usb, fw, &rx)
@@ -358,16 +410,16 @@ pub fn run(b: Bus, rx: Receiver<Device>) {
                 deadline = Some(Instant::now() + Duration::from_secs(30))
             }
         }
-        expire_verification(&b,&mut deadline);
+        expire_verification(&b, &mut deadline);
         for _ in 0..15 {
-            expire_verification(&b,&mut deadline);
+            expire_verification(&b, &mut deadline);
             if b.quit() {
                 break;
             }
             if let Ok(msg) = rx.recv_timeout(Duration::from_millis(100)) {
                 match msg {
                     Device::Reconnect => {
-                        serial.clear();
+                        serial.clear();location.clear();
                         break;
                     }
                     Device::Flash(img) if img.recovery => {
@@ -487,5 +539,5 @@ mod tests {
 }
 
 #[cfg(test)]
-#[path="transport_regression.rs"]
+#[path = "transport_regression.rs"]
 mod regression;

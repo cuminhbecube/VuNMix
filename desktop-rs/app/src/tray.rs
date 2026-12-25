@@ -22,7 +22,7 @@ pub struct Tray {
     link: MenuItem,
     track: MenuItem,
     obs: MenuItem,
-    studio_actions:Vec<MenuItem>,
+    studio_actions: Vec<MenuItem>,
     active: MenuItem,
     flags: Vec<(MenuItem, &'static str, &'static str)>,
     stats: MenuItem,
@@ -84,7 +84,7 @@ impl Tray {
         let studio = Submenu::new("OBS Studio", true);
         let obs = item("open", "OBS offline");
         studio.append(&obs)?;
-        let mut studio_actions=vec![];
+        let mut studio_actions = vec![];
         for (id, title) in [
             ("stream", "Start / stop streaming"),
             ("record", "Start / stop recording"),
@@ -92,7 +92,9 @@ impl Tray {
             ("desktop", "Mute desktop"),
             ("scene", "Next scene"),
         ] {
-            let entry=item(id,title);studio.append(&entry)?;studio_actions.push(entry);
+            let entry = item(id, title);
+            studio.append(&entry)?;
+            studio_actions.push(entry);
         }
         root.append(&studio)?;
         let stats = item("open", "System");
@@ -145,7 +147,8 @@ impl Tray {
             last: Instant::now(),
             link,
             track,
-            obs,studio_actions,
+            obs,
+            studio_actions,
             active,
             flags,
             stats,
@@ -177,16 +180,40 @@ impl Tray {
             )
         });
         self.obs.set_text(d.obs.label());
-        let labels=[
-            if d.obs.streaming{"Stop streaming"}else{"Start streaming"},
-            if d.obs.recording{"Stop recording"}else{"Start recording"},
-            if d.obs.mic{"Unmute microphone"}else{"Mute microphone"},
-            if d.obs.desktop{"Unmute desktop"}else{"Mute desktop"},
-            "Next scene"
+        let labels = [
+            if d.obs.streaming {
+                "Stop streaming"
+            } else {
+                "Start streaming"
+            },
+            if d.obs.recording {
+                "Stop recording"
+            } else {
+                "Start recording"
+            },
+            if d.obs.mic {
+                "Unmute microphone"
+            } else {
+                "Mute microphone"
+            },
+            if d.obs.desktop {
+                "Unmute desktop"
+            } else {
+                "Mute desktop"
+            },
+            "Next scene",
         ];
-        for (entry,label) in self.studio_actions.iter().zip(labels){entry.set_text(label);entry.set_enabled(d.obs.connected);}
-        if let Some(asset)=&d.update.desktop{self.link.set_text(format!("Update available · {}",crate::updates::display(asset.v)))}
-        
+        for (entry, label) in self.studio_actions.iter().zip(labels) {
+            entry.set_text(label);
+            entry.set_enabled(d.obs.connected);
+        }
+        if let Some(asset) = &d.update.desktop {
+            self.link.set_text(format!(
+                "Update available · {}",
+                crate::updates::display(asset.v)
+            ))
+        }
+
         self.stats.set_text(format!(
             "CPU {}% · RAM {}%",
             d.stats.first().unwrap_or(&0),

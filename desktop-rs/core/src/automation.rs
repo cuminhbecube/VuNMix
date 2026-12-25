@@ -76,11 +76,9 @@ pub fn profile(p: &Value, rows: &[Row]) -> Vec<Action> {
         let v = match r.kind {
             1 if r.default => p.get("output").or_else(|| p.get("master_volume")),
             2 if r.default => p.get("mic").or_else(|| p.get("mic_volume")),
-            3 => p["apps"].as_object().and_then(|o| {
-                o.iter()
-                    .find(|(k, _)| matches(&r.name,k))
-                    .map(|(_, v)| v)
-            }),
+            3 => p["apps"]
+                .as_object()
+                .and_then(|o| o.iter().find(|(k, _)| matches(&r.name, k)).map(|(_, v)| v)),
             _ => None,
         };
         if let Some(v) = v {
@@ -141,22 +139,33 @@ struct Fade {
 #[derive(Default)]
 pub struct Duck {
     state: HashMap<String, Fade>,
-    missing: HashMap<String,u64>,
+    missing: HashMap<String, u64>,
 }
 impl Duck {
-    pub fn confirm(&mut self,rules:&mut Value,store:&Store,results:&[(String,Option<u8>)])->Result<()>{
-        let mut next=rules.clone();
-        for (key,value) in results {
-            let Some(record)=next["recovery"].get_mut(key).and_then(Value::as_object_mut) else {continue};
-            if record.remove("pending_volume").is_none(){continue}
-            if let Some(vol)=value {
-                record.insert("last_applied_volume".into(),json!(vol));
-                if let Some(st)=self.state.get_mut(key){st.last=*vol}
+    pub fn confirm(
+        &mut self,
+        rules: &mut Value,
+        store: &Store,
+        results: &[(String, Option<u8>)],
+    ) -> Result<()> {
+        let mut next = rules.clone();
+        for (key, value) in results {
+            let Some(record) = next["recovery"].get_mut(key).and_then(Value::as_object_mut) else {
+                continue;
+            };
+            if record.remove("pending_volume").is_none() {
+                continue;
+            }
+            if let Some(vol) = value {
+                record.insert("last_applied_volume".into(), json!(vol));
+                if let Some(st) = self.state.get_mut(key) {
+                    st.last = *vol
+                }
             }
         }
-        if next!=*rules {
-            atomic(&store.path("audio_automation.json"),&next)?;
-            *rules=next;
+        if next != *rules {
+            atomic(&store.path("audio_automation.json"), &next)?;
+            *rules = next;
         }
         Ok(())
     }
@@ -170,15 +179,19 @@ impl Duck {
     ) -> Result<Vec<Action>> {
         let mut commands = vec![];
         let mut journal = rules["recovery"].as_object().cloned().unwrap_or_default();
-        self.missing.retain(|k,_|journal.contains_key(k) && !rows.iter().any(|r|&r.key==k));
-        for key in journal.keys().filter(|k|!rows.iter().any(|r|&r.key==*k)){
+        self.missing
+            .retain(|k, _| journal.contains_key(k) && !rows.iter().any(|r| &r.key == k));
+        for key in journal
+            .keys()
+            .filter(|k| !rows.iter().any(|r| &r.key == *k))
+        {
             self.missing.entry(key.clone()).or_insert(now);
         }
-        let mut missing:Vec<_>=self.missing.iter().map(|(k,t)|(*t,k.clone())).collect();
+        let mut missing: Vec<_> = self.missing.iter().map(|(k, t)| (*t, k.clone())).collect();
         missing.sort_unstable();
-        let excess=missing.len().saturating_sub(256);
-        for (index,(since,key)) in missing.into_iter().enumerate(){
-            if index<excess || now.saturating_sub(since)>=30000{
+        let excess = missing.len().saturating_sub(256);
+        for (index, (since, key)) in missing.into_iter().enumerate() {
+            if index < excess || now.saturating_sub(since) >= 30000 {
                 journal.remove(&key);
                 self.missing.remove(&key);
             }
@@ -187,8 +200,11 @@ impl Duck {
         for r in rows.iter().filter(|r| r.kind == 3) {
             if !self.state.contains_key(&r.key) {
                 if let Some(old) = journal.get(&r.key) {
-                    if old["last_applied_volume"] == r.volume || old["pending_volume"]==r.volume {
-                        if let Some(v) = old["baseline_volume"].as_u64().filter(|&n|n!=u64::from(r.volume)) {
+                    if old["last_applied_volume"] == r.volume || old["pending_volume"] == r.volume {
+                        if let Some(v) = old["baseline_volume"]
+                            .as_u64()
+                            .filter(|&n| n != u64::from(r.volume))
+                        {
                             commands.push(Action::Level(
                                 r.key.clone(),
                                 Some(v.min(100) as u8),

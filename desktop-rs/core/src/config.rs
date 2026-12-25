@@ -1,6 +1,6 @@
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
-use serde_json::{json,Value};
+use serde_json::{json, Value};
 use std::{
     fs,
     io::Write,
@@ -157,88 +157,133 @@ impl Store {
     pub fn path(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
-    fn source(&self,name:&str)->Result<PathBuf>{
-        let dest=self.path(name);
-        if dest.exists(){return Ok(dest)}
-        let old=self.0.parent().context("Missing data directory")?.join(name);
-        if name=="config.json" && !old.exists(){return Ok(std::env::current_exe()?.with_file_name(name))}
+    fn source(&self, name: &str) -> Result<PathBuf> {
+        let dest = self.path(name);
+        if dest.exists() {
+            return Ok(dest);
+        }
+        let old = self
+            .0
+            .parent()
+            .context("Missing data directory")?
+            .join(name);
+        if name == "config.json" && !old.exists() {
+            return Ok(std::env::current_exe()?.with_file_name(name));
+        }
         Ok(old)
     }
     // Leave legacy files untouched. Never replace a malformed file during startup.
-    fn read(&self,name:&str,default:Value)->Result<Value>{
-        let src=self.source(name)?;
-        if !src.exists(){return Ok(default)}
-        let bytes=fs::read(&src).with_context(||src.display().to_string())?;
-        if src!=self.path(name) {
-            let backup=self.path(&format!("{name}.pre-rust"));
-            if !backup.exists(){fs::write(backup,&bytes)?}
+    fn read(&self, name: &str, default: Value) -> Result<Value> {
+        let src = self.source(name)?;
+        if !src.exists() {
+            return Ok(default);
         }
-        let obj:Value=serde_json::from_slice(bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(&bytes))
-            .with_context(||format!("Invalid {}. Original unchanged",src.display()))?;
-        ensure!(obj.is_object(),"Invalid {name} root");
+        let bytes = fs::read(&src).with_context(|| src.display().to_string())?;
+        if src != self.path(name) {
+            let backup = self.path(&format!("{name}.pre-rust"));
+            if !backup.exists() {
+                fs::write(backup, &bytes)?
+            }
+        }
+        let obj: Value =
+            serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes))
+                .with_context(|| format!("Invalid {}. Original unchanged", src.display()))?;
+        ensure!(obj.is_object(), "Invalid {name} root");
         Ok(obj)
     }
-    pub fn config(&self)->Result<Config>{
-        let dest=self.path("config.json");
-        let mut v=self.read("config.json",json!({}))?;
-        if let Some(n)=number(&v["update_interval_ms"]){v["update_interval_ms"]=json!(n.clamp(50,10000))}
-        if let Some(n)=number(&v["settings"]["acceleration_percentage"]){
-            v["settings"]["acceleration_percentage"]=json!(n.clamp(0,100));
+    pub fn config(&self) -> Result<Config> {
+        let dest = self.path("config.json");
+        let mut v = self.read("config.json", json!({}))?;
+        if let Some(n) = number(&v["update_interval_ms"]) {
+            v["update_interval_ms"] = json!(n.clamp(50, 10000))
         }
-        if let Some(port)=v["com_port"].as_str(){v["com_port"]=json!(port.trim().to_ascii_uppercase())}
-        if !matches!(v["desktop_palette"].as_str(),Some("Graphite"|"Light"|"High contrast")){
-            v["desktop_palette"]=json!("Graphite");
+        if let Some(n) = number(&v["settings"]["acceleration_percentage"]) {
+            v["settings"]["acceleration_percentage"] = json!(n.clamp(0, 100));
         }
-        if !v["device_theme_id"].as_u64().is_some_and(|n|n<16){v["device_theme_id"]=Value::Null;}
-        let mut cfg:Config=serde_json::from_value(v)?;
-        if !dest.exists(){
+        if let Some(port) = v["com_port"].as_str() {
+            v["com_port"] = json!(port.trim().to_ascii_uppercase())
+        }
+        if !matches!(
+            v["desktop_palette"].as_str(),
+            Some("Graphite" | "Light" | "High contrast")
+        ) {
+            v["desktop_palette"] = json!("Graphite");
+        }
+        if !v["device_theme_id"].as_u64().is_some_and(|n| n < 16) {
+            v["device_theme_id"] = Value::Null;
+        }
+        let mut cfg: Config = serde_json::from_value(v)?;
+        if !dest.exists() {
             // Keep the old PC preferences, but never opt a board into flashing on import.
-            cfg.auto_firmware_update_enabled=false;
+            cfg.auto_firmware_update_enabled = false;
         }
         cfg.validate()?;
-        if !dest.exists(){atomic(&dest,&cfg)?}
+        if !dest.exists() {
+            atomic(&dest, &cfg)?
+        }
         Ok(cfg)
     }
-    pub fn doc(&self,name:&str,default:&str,key:&str)->Result<Value>{
-        let dest=self.path(name);
-        let mut v=self.read(name,serde_json::from_str(default)?)?;
-        if key=="profiles"{
-            if number(&v["version"]).unwrap_or(1)<2 {
-                v["auto_switch_enabled"]=false.into();
-                v["hardware_mode_switch_enabled"]=false.into();
-                v["version"]=2.into();
+    pub fn doc(&self, name: &str, default: &str, key: &str) -> Result<Value> {
+        let dest = self.path(name);
+        let mut v = self.read(name, serde_json::from_str(default)?)?;
+        if key == "profiles" {
+            if number(&v["version"]).unwrap_or(1) < 2 {
+                v["auto_switch_enabled"] = false.into();
+                v["hardware_mode_switch_enabled"] = false.into();
+                v["version"] = 2.into();
             }
-            for profile in v[key].as_object_mut().context("Expected profiles object")?.values_mut(){
-                ensure!(profile.is_object(),"Invalid profile");
-                if let Some(modes)=profile.get_mut("triggers").and_then(|t|t.get_mut("hardware_modes")).and_then(Value::as_array_mut){
-                    for mode in modes.iter_mut(){
-                        if let Some(n)=number(mode){ *mode=json!(n); }
+            for profile in v[key]
+                .as_object_mut()
+                .context("Expected profiles object")?
+                .values_mut()
+            {
+                ensure!(profile.is_object(), "Invalid profile");
+                if let Some(modes) = profile
+                    .get_mut("triggers")
+                    .and_then(|t| t.get_mut("hardware_modes"))
+                    .and_then(Value::as_array_mut)
+                {
+                    for mode in modes.iter_mut() {
+                        if let Some(n) = number(mode) {
+                            *mode = json!(n);
+                        }
                     }
                 }
             }
-        }else{
-            for field in ["routing_rules","ducking_rules"]{
-                if v.get(field).is_none(){v[field]=json!([])}
-                ensure!(v[field].is_array(),"Expected list in {field}");
+        } else {
+            for field in ["routing_rules", "ducking_rules"] {
+                if v.get(field).is_none() {
+                    v[field] = json!([])
+                }
+                ensure!(v[field].is_array(), "Expected list in {field}");
             }
-            for flag in ["routing_enabled","ducking_enabled"]{
-                if v.get(flag).is_none(){v[flag]=true.into()}
+            for flag in ["routing_enabled", "ducking_enabled"] {
+                if v.get(flag).is_none() {
+                    v[flag] = true.into()
+                }
             }
-            if !v["recovery"].is_object(){v["recovery"]=json!({})}
+            if !v["recovery"].is_object() {
+                v["recovery"] = json!({})
+            }
         }
-        if !dest.exists(){atomic(&dest,&v)?}
+        if !dest.exists() {
+            atomic(&dest, &v)?
+        }
         Ok(v)
     }
-    pub fn backup(&self,name:&str)->Result<PathBuf>{
-        use std::time::{SystemTime,UNIX_EPOCH};
-        let path=self.source(name)?;
-        let folder=self.path("backups");
+    pub fn backup(&self, name: &str) -> Result<PathBuf> {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let path = self.source(name)?;
+        let folder = self.path("backups");
         fs::create_dir_all(&folder)?;
-        let file=folder.join(format!("{}-{name}",SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()));
-        fs::copy(path,&file)?;
+        let file = folder.join(format!(
+            "{}-{name}",
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        fs::copy(path, &file)?;
         Ok(file)
     }
 }
-fn number(v:&Value)->Option<i64>{
-    v.as_i64().or_else(||v.as_str()?.trim().parse().ok())
+fn number(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| v.as_str()?.trim().parse().ok())
 }

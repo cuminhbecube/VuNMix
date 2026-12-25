@@ -40,7 +40,13 @@ pub struct Ids {
 impl Ids {
     // Never recycle a live ID. Preserve old identities until the 7-bit namespace fills.
     pub fn assign(&mut self, rows: &mut [Row]) {
-        if self.values.len()+rows.iter().filter(|r|!self.values.contains_key(&r.key)).count()>127 {
+        if self.values.len()
+            + rows
+                .iter()
+                .filter(|r| !self.values.contains_key(&r.key))
+                .count()
+            > 127
+        {
             self.values
                 .retain(|key, _| rows.iter().any(|r| &r.key == key))
         }
@@ -73,7 +79,7 @@ pub fn smooth(shown: u8, p: f32) -> u8 {
 pub enum Action {
     Level(String, Option<u8>, Option<bool>),
     Default(String),
-    LevelAndDefault(String,u8,bool),
+    LevelAndDefault(String, u8, bool),
     Route(String, String),
 }
 #[derive(Debug, Default, Clone)]
@@ -217,7 +223,11 @@ impl Selection {
             return None;
         }
         if self.mode < 3 && b[0] & 128 != 0 && !r.default {
-            return Some(Action::LevelAndDefault(r.key.clone(),b[1]&127,b[1]&128!=0));
+            return Some(Action::LevelAndDefault(
+                r.key.clone(),
+                b[1] & 127,
+                b[1] & 128 != 0,
+            ));
         }
         self.levels[i] = [b[0], b[1]];
         Some(Action::Level(

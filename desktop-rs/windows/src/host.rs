@@ -53,12 +53,17 @@ pub fn alert(s: &str) {
         );
     }
 }
-pub fn registered_startup()->Option<bool>{
-    use winreg::{enums::*,RegKey};
-    let exe=std::env::current_exe().ok()?;
-    let key=RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run").ok()?;
-    let cmd:String=key.get_value("VuNMix").unwrap_or_default();
-    Some(cmd.to_lowercase().contains(&exe.to_string_lossy().to_lowercase()))
+pub fn registered_startup() -> Option<bool> {
+    use winreg::{enums::*, RegKey};
+    let exe = std::env::current_exe().ok()?;
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
+        .ok()?;
+    let cmd: String = key.get_value("VuNMix").unwrap_or_default();
+    Some(
+        cmd.to_lowercase()
+            .contains(&exe.to_string_lossy().to_lowercase()),
+    )
 }
 pub fn startup(enable: bool) -> Result<()> {
     use winreg::{enums::*, RegKey};
@@ -78,17 +83,17 @@ pub fn startup(enable: bool) -> Result<()> {
     }
     Ok(())
 }
-pub fn process_started(pid:u32)->Option<u64>{
-    unsafe{
-        let h=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,false,pid).ok()?;
-        let mut start=FILETIME::default();
-        let mut end=FILETIME::default();
-        let mut kernel=FILETIME::default();
-        let mut user=FILETIME::default();
-        let result=GetProcessTimes(h,&mut start,&mut end,&mut kernel,&mut user);
-        let _=CloseHandle(h);
+pub fn process_started(pid: u32) -> Option<u64> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut start = FILETIME::default();
+        let mut end = FILETIME::default();
+        let mut kernel = FILETIME::default();
+        let mut user = FILETIME::default();
+        let result = GetProcessTimes(h, &mut start, &mut end, &mut kernel, &mut user);
+        let _ = CloseHandle(h);
         result.ok()?;
-        Some((u64::from(start.dwHighDateTime)<<32)|u64::from(start.dwLowDateTime))
+        Some((u64::from(start.dwHighDateTime) << 32) | u64::from(start.dwLowDateTime))
     }
 }
 pub fn process_path(pid: u32) -> String {
@@ -119,16 +124,24 @@ pub fn foreground() -> String {
             .into_owned()
     }
 }
-pub fn resource_stats()->String{
+pub fn resource_stats() -> String {
     use windows::Win32::System::ProcessStatus::*;
-    unsafe{
-        let mut handles=0;
-        let _=GetProcessHandleCount(GetCurrentProcess(),&mut handles);
-        let mut metrics=PROCESS_MEMORY_COUNTERS_EX::default();
-        let size=std::mem::size_of_val(&metrics) as u32;
-        metrics.cb=size;
-        let _=K32GetProcessMemoryInfo(GetCurrentProcess(),(&mut metrics as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),size);
-        format!("{} handles · {} MiB private",handles,metrics.PrivateUsage/1048576)
+    unsafe {
+        let mut handles = 0;
+        let _ = GetProcessHandleCount(GetCurrentProcess(), &mut handles);
+        let mut metrics = PROCESS_MEMORY_COUNTERS_EX::default();
+        let size = std::mem::size_of_val(&metrics) as u32;
+        metrics.cb = size;
+        let _ = K32GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            (&mut metrics as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),
+            size,
+        );
+        format!(
+            "{} handles · {} MiB private",
+            handles,
+            metrics.PrivateUsage / 1048576
+        )
     }
 }
 pub fn mem_mb() -> usize {
@@ -269,27 +282,55 @@ pub fn install(path: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
-pub fn file_dialog(save:bool)->Option<std::path::PathBuf>{
-    use windows::Win32::UI::Controls::Dialogs::*;
-    use windows::core::PCWSTR;
+pub fn file_dialog(save: bool) -> Option<std::path::PathBuf> {
     use std::os::windows::ffi::OsStringExt;
-    let mut buffer=vec![0u16;32768];
-    let filter:Vec<u16>=if save {"VuNMix settings\0*.json\0\0"}else{"ESP32-S3 application\0*.bin\0\0"}.encode_utf16().collect();
-    let ext:Vec<u16>=if save{"json\0"}else{"bin\0"}.encode_utf16().collect();
-    if save{
-        for (slot,ch) in buffer.iter_mut().zip("VuNMix-config-backup.json".encode_utf16()){*slot=ch;}
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Controls::Dialogs::*;
+    let mut buffer = vec![0u16; 32768];
+    let filter: Vec<u16> = if save {
+        "VuNMix settings\0*.json\0\0"
+    } else {
+        "ESP32-S3 application\0*.bin\0\0"
     }
-    let mut dlg=OPENFILENAMEW{
-        lStructSize:std::mem::size_of::<OPENFILENAMEW>() as u32,
-        lpstrFilter:PCWSTR(filter.as_ptr()),
-        lpstrDefExt:PCWSTR(ext.as_ptr()),
-        lpstrFile:PWSTR(buffer.as_mut_ptr()),
-        nMaxFile:buffer.len() as u32,
-        Flags:OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_EXPLORER|if save{OFN_OVERWRITEPROMPT}else{OFN_FILEMUSTEXIST},
+    .encode_utf16()
+    .collect();
+    let ext: Vec<u16> = if save { "json\0" } else { "bin\0" }
+        .encode_utf16()
+        .collect();
+    if save {
+        for (slot, ch) in buffer
+            .iter_mut()
+            .zip("VuNMix-config-backup.json".encode_utf16())
+        {
+            *slot = ch;
+        }
+    }
+    let mut dlg = OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+        lpstrFilter: PCWSTR(filter.as_ptr()),
+        lpstrDefExt: PCWSTR(ext.as_ptr()),
+        lpstrFile: PWSTR(buffer.as_mut_ptr()),
+        nMaxFile: buffer.len() as u32,
+        Flags: OFN_NOCHANGEDIR
+            | OFN_PATHMUSTEXIST
+            | OFN_EXPLORER
+            | if save {
+                OFN_OVERWRITEPROMPT
+            } else {
+                OFN_FILEMUSTEXIST
+            },
         ..Default::default()
     };
-    let ok=unsafe{if save{GetSaveFileNameW(&mut dlg)}else{GetOpenFileNameW(&mut dlg)}};
-    if !ok.as_bool(){return None}
-    let n=buffer.iter().position(|c|*c==0)?;
+    let ok = unsafe {
+        if save {
+            GetSaveFileNameW(&mut dlg)
+        } else {
+            GetOpenFileNameW(&mut dlg)
+        }
+    };
+    if !ok.as_bool() {
+        return None;
+    }
+    let n = buffer.iter().position(|c| *c == 0)?;
     Some(std::ffi::OsString::from_wide(&buffer[..n]).into())
 }

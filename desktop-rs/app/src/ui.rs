@@ -170,14 +170,14 @@ struct Control {
     device_page: usize,
     second: u32,
     profile: String,
-    favorite:String,
-    notified:Option<[u32;3]>,
-    preview_theme:Option<usize>,
+    favorite: String,
+    notified: Option<[u32; 3]>,
+    preview_theme: Option<usize>,
     collapsed: bool,
     hidden: bool,
     exit: bool,
     local: String,
-    confirm: Option<(Task,updates::Target)>,
+    confirm: Option<(Task, updates::Target)>,
     chosen: usize,
     smoke: bool,
     palette_shot: usize,
@@ -235,7 +235,9 @@ impl Control {
             device_page,
             second: 99,
             profile: String::new(),
-            favorite:String::new(),notified:None,preview_theme:None,
+            favorite: String::new(),
+            notified: None,
+            preview_theme: None,
             collapsed: false,
             hidden,
             exit: false,
@@ -501,18 +503,37 @@ impl Control {
             };
             card(ui, |ui| self.row(ui, r, label, true));
         }
-        ui.collapsing("Favorite apps · manage offline",|ui|{
-            ui.horizontal_wrapped(|ui|{
-                ui.add(TextEdit::singleline(&mut self.favorite).desired_width(160.).hint_text("Application name"));
-                let name=self.favorite.trim().to_lowercase();
-                let name=name.trim_end_matches(".exe").trim();
-                if ui.add_enabled(!name.is_empty()&&!self.draft.favorite_apps.iter().any(|n|n.eq_ignore_ascii_case(name)),Button::new("Add favorite")).clicked(){
+        ui.collapsing("Favorite apps · manage offline", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    TextEdit::singleline(&mut self.favorite)
+                        .desired_width(160.)
+                        .hint_text("Application name"),
+                );
+                let name = self.favorite.trim().to_lowercase();
+                let name = name.trim_end_matches(".exe").trim();
+                if ui
+                    .add_enabled(
+                        !name.is_empty()
+                            && !self
+                                .draft
+                                .favorite_apps
+                                .iter()
+                                .any(|n| n.eq_ignore_ascii_case(name)),
+                        Button::new("Add favorite"),
+                    )
+                    .clicked()
+                {
                     self.draft.favorite_apps.push(name.into());
                     self.favorite.clear();
                 }
             });
-            ui.horizontal_wrapped(|ui|{
-                self.draft.favorite_apps.retain(|name|!ui.button(format!("{name}  ×")).on_hover_text("Remove favorite").clicked());
+            ui.horizontal_wrapped(|ui| {
+                self.draft.favorite_apps.retain(|name| {
+                    !ui.button(format!("{name}  ×"))
+                        .on_hover_text("Remove favorite")
+                        .clicked()
+                });
             });
             ui.weak("Save settings to apply the list.");
         });
@@ -723,13 +744,25 @@ impl Control {
                 ui.weak("0 disables standby clock");
             });
         } else {
-            ui.horizontal_wrapped(|ui|{
-                if ui.button("Retry sync").on_hover_text("Resend saved settings and query the board").clicked(){
-                    let _=self.rt.bus.device.send(Device::Settings);
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button("Retry sync")
+                    .on_hover_text("Resend saved settings and query the board")
+                    .clicked()
+                {
+                    let _ = self.rt.bus.device.send(Device::Settings);
                 }
-                if ui.button("Refresh").clicked(){self.thumbs.clear();let _=self.rt.bus.device.send(Device::QueryTheme);}
-                if ui.button("Large preview").clicked(){
-                    self.preview_theme=self.draft.device_theme_id.or(d.theme_id).map(|n|n.min(15) as usize).or(Some(0));
+                if ui.button("Refresh").clicked() {
+                    self.thumbs.clear();
+                    let _ = self.rt.bus.device.send(Device::QueryTheme);
+                }
+                if ui.button("Large preview").clicked() {
+                    self.preview_theme = self
+                        .draft
+                        .device_theme_id
+                        .or(d.theme_id)
+                        .map(|n| n.min(15) as usize)
+                        .or(Some(0));
                 }
                 ui.label(&d.theme);
             });
@@ -877,21 +910,34 @@ impl Control {
     fn updates(&mut self, ui: &mut Ui, d: &Data) {
         let b = &self.rt.bus;
         let state = &d.update;
-        ui.horizontal_wrapped(|ui|{
-            if ui.button("Backup settings…").clicked(){
-                if let Some(path)=host::file_dialog(true){
-                    let src=b.store.path("config.json");
-                    if path.extension().is_some_and(|s|s.eq_ignore_ascii_case("json")) && !path.starts_with(&b.store.0) {
-                        match std::fs::copy(&src,&path){
-                            Ok(_)=>b.note(format!("Saved settings copied to {}",path.display())),
-                            Err(e)=>b.note(format!("Backup failed · {e}")),
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Backup settings…").clicked() {
+                if let Some(path) = host::file_dialog(true) {
+                    let src = b.store.path("config.json");
+                    if path
+                        .extension()
+                        .is_some_and(|s| s.eq_ignore_ascii_case("json"))
+                        && !path.starts_with(&b.store.0)
+                    {
+                        match std::fs::copy(&src, &path) {
+                            Ok(_) => b.note(format!("Saved settings copied to {}", path.display())),
+                            Err(e) => b.note(format!("Backup failed · {e}")),
                         }
-                    }else{b.note("Choose a .json file outside app data")}
+                    } else {
+                        b.note("Choose a .json file outside app data")
+                    }
                 }
             }
-            ui.hyperlink_to("Changelog ↗","https://github.com/cuminhbecube/VuNMix/releases");
-            if state.busy && state.automatic && state.progress<0.55 && ui.button("Cancel automatic update").clicked(){
-                b.get().update.cancel=true;
+            ui.hyperlink_to(
+                "Changelog ↗",
+                "https://github.com/cuminhbecube/VuNMix/releases",
+            );
+            if state.busy
+                && state.automatic
+                && state.progress < 0.55
+                && ui.button("Cancel automatic update").clicked()
+            {
+                b.get().update.cancel = true;
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -913,12 +959,12 @@ impl Control {
  if let Some((path,hash))=&state.installer{if ui.button("Install and exit").clicked(){match updates::install(path,hash){Ok(())=>self.exit=true,Err(e)=>b.note(e.to_string())}}}
  });
  card(ui,|ui|{heading(ui,"Device firmware");
- ui.label(format!("Installed   {}     /     Compatible   0.5.3",d.fw.map(display).unwrap_or_else(||"Disconnected".into())));
+ ui.label(format!("Installed   {}     /     Compatible   0.5.3",d.fw.map(display).unwrap_or_else(||if d.port.is_some(){d.link.clone()}else{"Disconnected".into()})));
  if !state.firmware.is_empty(){
  self.chosen=self.chosen.min(state.firmware.len()-1);
  ui.horizontal_wrapped(|ui|{
  ComboBox::from_id_salt("release").selected_text(display(state.firmware[self.chosen].v)).show_ui(ui,|ui|{for (i,a) in state.firmware.iter().enumerate(){ui.selectable_value(&mut self.chosen,i,display(a.v));}});
- if ui.add_enabled(d.fw.is_some(),Button::new("Download and flash")).clicked(){self.confirm=updates::prepare(b,Task::Get(state.firmware[self.chosen].clone()))}
+ if ui.add_enabled(d.port.is_some(),Button::new("Download and flash")).clicked(){self.confirm=updates::prepare(b,Task::Get(state.firmware[self.chosen].clone()))}
  });
  }
  ui.separator();ui.label("Local ESP32-S3 application image");
@@ -926,7 +972,7 @@ impl Control {
  ui.add(TextEdit::singleline(&mut self.local).hint_text("Drop a .bin file here or enter its path").desired_width(f32::INFINITY));
  ui.horizontal_wrapped(|ui|{
  let selected=!self.local.trim().is_empty();
- if ui.add_enabled(selected&&d.fw.is_some(),Button::new("Flash local file")).clicked(){self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),false))}
+ if ui.add_enabled(selected&&d.port.is_some(),Button::new("Flash local file")).clicked(){self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),false))}
  if ui.add_enabled(selected,Button::new("Recover via ROM")).clicked(){self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),true))}
  });
  ui.weak("Only flash trusted VuNMix firmware. Recovery needs the saved USB serial number of this board.");
@@ -1038,11 +1084,11 @@ impl eframe::App for Control {
             self.preview_off();
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         }
-        if let Some(asset)=&d.update.desktop {
-            if self.notified!=Some(asset.v) && d.cfg.auto_update_enabled && !self.smoke {
-                self.notified=Some(asset.v);
-                self.hidden=false;
-                self.page=4;
+        if let Some(asset) = &d.update.desktop {
+            if self.notified != Some(asset.v) && d.cfg.auto_update_enabled && !self.smoke {
+                self.notified = Some(asset.v);
+                self.hidden = false;
+                self.page = 4;
                 tray::open(ctx);
             }
         }
@@ -1197,12 +1243,19 @@ impl eframe::App for Control {
                     });
                 });
                 ui.weak(NAV_TAG[self.page]);
-                if !d.recovery_warning.is_empty(){
-                    ui.colored_label(rgb(0xe57e56),"Recovered settings · automation paused").on_hover_text(&d.recovery_warning);
-                    ui.horizontal_wrapped(|ui|{
-                        if ui.button("Show backups").clicked(){let _=std::process::Command::new("explorer.exe").arg(self.rt.bus.store.path("backups")).spawn();}
-                        if ui.button("Use recovered settings").clicked(){
-                            if let Err(e)=self.rt.bus.accept_recovery(){self.rt.bus.note(e.to_string())}
+                if !d.recovery_warning.is_empty() {
+                    ui.colored_label(rgb(0xe57e56), "Recovered settings · automation paused")
+                        .on_hover_text(&d.recovery_warning);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Show backups").clicked() {
+                            let _ = std::process::Command::new("explorer.exe")
+                                .arg(self.rt.bus.store.path("backups"))
+                                .spawn();
+                        }
+                        if ui.button("Use recovered settings").clicked() {
+                            if let Err(e) = self.rt.bus.accept_recovery() {
+                                self.rt.bus.note(e.to_string())
+                            }
                         }
                     });
                 }
@@ -1219,18 +1272,26 @@ impl eframe::App for Control {
                         _ => self.settings(ui, &d),
                     });
             });
-        if let Some(n)=self.preview_theme {
-            let mut visible=true;
-            Window::new(THEMES[n]).open(&mut visible).resizable(true).show(ctx,|ui|{
-                ui.horizontal_wrapped(|ui|{
-                    for (i,label) in SCENES.iter().enumerate(){
-                        if ui.selectable_label(self.scene==i,*label).clicked(){self.scene=i;self.thumbs.clear()}
-                    }
+        if let Some(n) = self.preview_theme {
+            let mut visible = true;
+            Window::new(THEMES[n])
+                .open(&mut visible)
+                .resizable(true)
+                .show(ctx, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (i, label) in SCENES.iter().enumerate() {
+                            if ui.selectable_label(self.scene == i, *label).clicked() {
+                                self.scene = i;
+                                self.thumbs.clear()
+                            }
+                        }
+                    });
+                    let tex = self.texture(ui, false, n);
+                    ui.image((tex, vec2(480., 360.)));
                 });
-                let tex=self.texture(ui,false,n);
-                ui.image((tex,vec2(480.,360.)));
-            });
-            if !visible{self.preview_theme=None}
+            if !visible {
+                self.preview_theme = None
+            }
         }
         if self.confirm.is_some() {
             Window::new("Confirm firmware update")
@@ -1239,8 +1300,11 @@ impl eframe::App for Control {
                 .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
                     ui.label("This writes the application partition. Keep USB connected.");
-                    let (task,target)=self.confirm.as_ref().unwrap();
-                    ui.label(format!("Target · {} · {}",target.port.name,target.port.serial));
+                    let (task, target) = self.confirm.as_ref().unwrap();
+                    ui.label(format!(
+                        "Target · {} · {}",
+                        target.port.name, target.port.serial
+                    ));
                     ui.label(match task {
                         Task::Get(a) => format!("Firmware {}", display(a.v)),
                         Task::Local(path, rom) => format!(
@@ -1258,8 +1322,8 @@ impl eframe::App for Control {
                             .add_enabled(!d.update.busy, Button::new("Flash now"))
                             .clicked()
                         {
-                            if let Some((task,target)) = self.confirm.take() {
-                                updates::start_bound(&self.rt.bus,task,Some(target),false)
+                            if let Some((task, target)) = self.confirm.take() {
+                                updates::start_bound(&self.rt.bus, task, Some(target), false)
                             }
                         }
                     });

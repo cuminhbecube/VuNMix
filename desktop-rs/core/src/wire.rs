@@ -50,10 +50,10 @@ impl Packet {
     }
 }
 #[derive(Default)]
-pub struct Parser(Vec<u8>,pub u64,pub u64,pub u64);
+pub struct Parser(Vec<u8>, pub u64, pub u64, pub u64);
 impl Parser {
     pub fn feed(&mut self, data: &[u8]) -> Vec<Packet> {
-        self.3+=data.len() as u64;
+        self.3 += data.len() as u64;
         let b = &mut self.0;
         b.extend(data);
         let mut out = vec![];
@@ -72,7 +72,7 @@ impl Parser {
             }
             let n = b[3] as usize;
             if n > 64 || !(1..=25).contains(&b[2]) {
-                self.2+=1;
+                self.2 += 1;
                 b.remove(0);
                 continue;
             }
@@ -80,7 +80,7 @@ impl Parser {
                 break;
             }
             if b[4 + n..6 + n] != crc(&b[2..4 + n]).to_le_bytes() {
-                self.1+=1;
+                self.1 += 1;
                 b.remove(0);
                 continue;
             }

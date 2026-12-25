@@ -165,7 +165,7 @@ fn default_is_explicit() {
     s.sync(&r, None, true);
     assert_eq!(
         s.intent(&r, 9, &[129, 40]),
-        Some(Action::LevelAndDefault("1".into(),40,false))
+        Some(Action::LevelAndDefault("1".into(), 40, false))
     );
 }
 #[test]
@@ -256,9 +256,10 @@ fn duck_restore_preserves_manual_mute() {
         d.update(&r, &mut rules, 0, &store, false).unwrap(),
         vec![Action::Level("4".into(), Some(35), None)]
     );
-    assert_eq!(rules["recovery"]["4"]["last_applied_volume"],70);
-    d.confirm(&mut rules,&store,&[("4".into(),Some(35))]).unwrap();
-    assert_eq!(rules["recovery"]["4"]["last_applied_volume"],35);
+    assert_eq!(rules["recovery"]["4"]["last_applied_volume"], 70);
+    d.confirm(&mut rules, &store, &[("4".into(), Some(35))])
+        .unwrap();
+    assert_eq!(rules["recovery"]["4"]["last_applied_volume"], 35);
     r[3].volume = 35;
     assert_eq!(
         Duck::default()

@@ -145,7 +145,7 @@ pub struct Mixer {
     icons: HashMap<String, Arc<Vec<u8>>>,
     input: Option<Input>,
     inputs: HashMap<String, IMMDevice>,
-    failed_input: Option<(String,std::time::Instant)>,
+    failed_input: Option<(String, std::time::Instant)>,
 }
 impl Mixer {
     pub fn changed(&self) -> bool {
@@ -282,18 +282,25 @@ impl Mixer {
     }
     pub fn sample(&mut self, input: Option<&str>) {
         unsafe {
-            if input.is_none(){self.failed_input=None}
+            if input.is_none() {
+                self.failed_input = None
+            }
             if self.input.as_ref().map(|c| c.0.as_str()) != input {
                 self.input = None;
                 if let Some(k) = input {
-                    if !self.failed_input.as_ref().is_some_and(|(key,when)|key==k && when.elapsed().as_secs()<2) {
+                    if !self
+                        .failed_input
+                        .as_ref()
+                        .is_some_and(|(key, when)| key == k && when.elapsed().as_secs() < 2)
+                    {
                         self.input = self
                             .inputs
                             .get(k)
                             .and_then(|d| Input::open(d, k.to_owned()).ok());
                         if self.input.is_none() {
-                            self.failed_input = Some((k.to_owned(),std::time::Instant::now()))
-                        }else{ self.failed_input=None
+                            self.failed_input = Some((k.to_owned(), std::time::Instant::now()))
+                        } else {
+                            self.failed_input = None
                         }
                     }
                 } else {
@@ -331,9 +338,9 @@ impl Mixer {
                     }
                 }
             }
-            Action::LevelAndDefault(key,volume,mute)=>{
-                ensure!(self.one(&key)?.kind<3,"Expected endpoint");
-                self.apply(Action::Level(key.clone(),Some(volume),Some(mute)))?;
+            Action::LevelAndDefault(key, volume, mute) => {
+                ensure!(self.one(&key)?.kind < 3, "Expected endpoint");
+                self.apply(Action::Level(key.clone(), Some(volume), Some(mute)))?;
                 self.apply(Action::Default(key))?;
             }
             Action::Default(key) => {
@@ -341,15 +348,26 @@ impl Mixer {
                 policy::set_default(&key)?;
                 self.changed.store(true, Ordering::Release)
             }
-            Action::Route(_,_)=>anyhow::bail!("Routing needs an owner"),
+            Action::Route(_, _) => anyhow::bail!("Routing needs an owner"),
         }
         Ok(())
     }
-    pub fn set_route(&self,k:&str,d:&str)->Result<policy::Override>{
-        let r=self.one(k)?;
-        ensure!(r.kind==3 && self.one(d)?.kind==1,"Invalid route");
-        let Some(Source{gain:Gain::Application(_,s),..})=self.sources.get(k) else{anyhow::bail!("Session expired")};
-        unsafe {ensure!(s.GetProcessId()?==r.pid && s.GetState()?!=AudioSessionStateExpired,"Session expired")}
-        policy::route(r.pid,d)
+    pub fn set_route(&self, k: &str, d: &str) -> Result<policy::Override> {
+        let r = self.one(k)?;
+        ensure!(r.kind == 3 && self.one(d)?.kind == 1, "Invalid route");
+        let Some(Source {
+            gain: Gain::Application(_, s),
+            ..
+        }) = self.sources.get(k)
+        else {
+            anyhow::bail!("Session expired")
+        };
+        unsafe {
+            ensure!(
+                s.GetProcessId()? == r.pid && s.GetState()? != AudioSessionStateExpired,
+                "Session expired"
+            )
+        }
+        policy::route(r.pid, d)
     }
 }

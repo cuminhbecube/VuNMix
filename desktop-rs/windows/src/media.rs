@@ -64,7 +64,11 @@ pub fn current(last: &Track) -> Result<Track> {
             pos = pos.min(duration)
         }
     }
-    let artwork = if last.artwork.is_some() && title == last.title && artist == last.artist && app == last.app {
+    let artwork = if last.artwork.is_some()
+        && title == last.title
+        && artist == last.artist
+        && app == last.app
+    {
         last.artwork.clone()
     } else {
         art(&props).ok()
