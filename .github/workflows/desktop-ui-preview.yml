@@ -1,0 +1,37 @@
+name: Desktop UI review
+on:
+  push:
+    branches: ['ui/desktop-redesign-preview']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-preview-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+jobs:
+  legacy:
+    if: startsWith(github.event.head_commit.message, 'Baseline')
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: desktop/requirements.txt
+      - run: python -m pip install -r desktop/requirements.txt
+      - run: python desktop/tools/capture_control_center.py --version 0.5.3 --sizes 1024x720 --output previous
+      - run: python desktop/tools/capture_control_center.py --version 0.5.3 --sizes 1024x720 --connected --output previous-demo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-ui
+          path: |
+            previous/*.png
+            previous-demo/*.png
+          if-no-files-found: error
