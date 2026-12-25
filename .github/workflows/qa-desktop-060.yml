@@ -85,3 +85,19 @@ jobs:
             Write-Host $_.Name
             Select-String -Path $_.FullName -Pattern "already running|mutex|Setup exit code|Setup process succeeded|Setup was not completed|currently running" | Select-Object -Last 6
           }
+  observations:
+    if: startsWith(github.event.head_commit.message, 'Probes')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-rs
+      - run: python qa/desktop-060/stage.py
+      - run: python qa/desktop-060/check_feed.py
+      - name: Record observed behavior, including known differences
+        working-directory: desktop-rs
+        run: cargo test --workspace --locked --no-fail-fast qa060 -- --test-threads=1 --show-output
