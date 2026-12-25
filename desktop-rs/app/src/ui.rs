@@ -828,7 +828,7 @@ impl Control {
                 &mut self.draft.auto_firmware_update_enabled,
                 "Automatically update a verified older board to firmware 0.5.3",
             );
-            ui.weak("Desktop 0.6.0 works with firmware 0.5.3. Flashing is unnecessary on an up-to-date device.");
+            ui.weak("Desktop 0.6.1 works with firmware 0.5.3. Flashing is unnecessary on an up-to-date device.");
         });
         card(ui, |ui| {
             heading(ui, "Diagnostics");
@@ -861,7 +861,7 @@ impl Control {
             ui.add(ProgressBar::new(state.progress).animate(true));
         }
         ui.add_enabled_ui(!state.busy,|ui|{
- card(ui,|ui|{heading(ui,"VuNMix Desktop   ·   0.6.0");
+ card(ui,|ui|{heading(ui,"VuNMix Desktop   ·   0.6.1");
  ui.label("Windows x64   /   Rust");
  if let Some(a)=&state.desktop{if ui.button(format!("Download {}",display(a.v))).clicked(){updates::start(b,Task::Get(a.clone()))}}
  if let Some(path)=&state.installer{if ui.button("Install and exit").clicked(){match updates::install(path){Ok(())=>self.exit=true,Err(e)=>b.note(e.to_string())}}}
@@ -1045,7 +1045,7 @@ impl eframe::App for Control {
                     }
                 }
                 ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
-                    ui.weak("0.6.0");
+                    ui.weak("0.6.1");
                     if ui
                         .button(if narrow { "»" } else { "«   Collapse" })
                         .clicked()

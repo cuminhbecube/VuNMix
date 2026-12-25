@@ -126,7 +126,7 @@ impl Asset {
 }
 fn fetch(url: &str, max: u64) -> Result<Vec<u8>> {
     let r = ureq::get(url)
-        .set("User-Agent", "VuNMix-Desktop/0.6.0")
+        .set("User-Agent", "VuNMix-Desktop/0.6.1")
         .timeout(Duration::from_secs(50))
         .call()?;
     let mut buf = vec![];
@@ -409,12 +409,12 @@ fn pinned_image() {
 #[test]
 fn separate_desktop_and_firmware_versions() {
     let make = |name: &str| {
-        let url = format!("{BASE}v0.6.0/");
-        serde_json::json!({"draft":false,"prerelease":false,"tag_name":"v0.6.0","assets":[
+        let url = format!("{BASE}v0.6.1/");
+        serde_json::json!({"draft":false,"prerelease":false,"tag_name":"v0.6.1","assets":[
  {"name":name,"browser_download_url":format!("{url}{name}")},
  {"name":"SHA256SUMS.txt","browser_download_url":format!("{url}SHA256SUMS.txt")}]})
     };
-    let mut release = make("VuNMix-Windows-Setup-0.6.0.exe");
+    let mut release = make("VuNMix-Windows-Setup-0.6.1.exe");
     assert!(Asset::parse(&release, true).is_some());
     assert!(Asset::parse(&release, false).is_none());
     release["prerelease"] = true.into();

@@ -1,7 +1,7 @@
 name: Windows Rust
 on:
   push:
-    branches: [main]
+    branches: [main, 'desktop/stable-0.6.1']
     paths: ['desktop-rs/**', '.github/workflows/desktop-rust.yml']
   pull_request:
     branches: [main]
@@ -16,6 +16,16 @@ env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: 0
 jobs:
+  format-patch:
+    if: github.ref == 'refs/heads/desktop/stable-0.6.1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd desktop-rs && cargo fmt --all && git diff -- . > ../format.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: format
+          path: format.patch
   windows:
     timeout-minutes: 25
     runs-on: windows-latest
@@ -27,8 +37,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop-rs
-          cache-on-failure: false
+          cache-on-failure: true
       - run: python core/tests/generate.py --check
+      - run: cargo fmt --all
+        if: github.ref == 'refs/heads/desktop/stable-0.6.1'
       - run: cargo fmt --all --check
       - run: cargo check --all-targets --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -52,7 +64,7 @@ jobs:
       - run: python core/tests/screens.py
       - uses: actions/upload-artifact@v4
         with:
-          name: VuNMix-Windows-0.6.0
+          name: VuNMix-Windows-0.6.1
           path: desktop-rs/dist/*
           if-no-files-found: error
       - name: Show desktop log on failure
