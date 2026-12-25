@@ -13,6 +13,11 @@ pub(super) fn fixture(d: &mut Data) {
     d.theme = "Settings synced".into();
     d.weather = "Hanoi   24 °C".into();
     d.ports = vec!["COM7".into()];
+    d.port = Some(vunmix_windows::device::Port {
+        name: "COM7".into(),
+        serial: "UI-DEMO".into(),
+        known: true,
+    });
     d.profiles["active_profile"] = "Gaming".into();
     d.track.title = "Night Drive".into();
     d.track.artist = "VuNMix Studio".into();

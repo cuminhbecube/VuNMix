@@ -189,7 +189,6 @@ impl Control {
                 2 => (INPUT, mint(ui)),
                 _ => (APPS, purple(ui)),
             };
-            
 
             ui.horizontal(|ui| {
                 if let Some(icon) = r.image.as_ref().filter(|v| v.len() == 512) {
@@ -255,9 +254,9 @@ impl Control {
                 }
             });
             ui.horizontal(|ui| {
-                let track=if r.muted{subtle(ui)}else{c};
-                ui.visuals_mut().selection.bg_fill=track;
-                ui.visuals_mut().widgets.inactive.fg_stroke=Stroke::new(2.0_f32,track);
+                let track = if r.muted { subtle(ui) } else { c };
+                ui.visuals_mut().selection.bg_fill = track;
+                ui.visuals_mut().widgets.inactive.fg_stroke = Stroke::new(2.0_f32, track);
                 let mut level = r.volume;
                 ui.spacing_mut().slider_width = (ui.available_width() - 126.).max(55.);
                 if ui
@@ -300,7 +299,7 @@ impl Control {
         ui.spacing_mut().item_spacing = vec2(14., 12.);
         let port = d.port.as_ref().map(|p| p.name.as_str()).unwrap_or_else(|| {
             if d.fw.is_some() {
-                d.link.split(" · ").next_back().unwrap_or(&d.link)
+                d.link.as_str()
             } else {
                 "Check USB"
             }
@@ -315,17 +314,17 @@ impl Control {
             (PC, "Firmware", &version, mint(ui), 4),
             (PROFILE, "Audio profile", profile, purple(ui), 1),
         ];
-        let compact=ui.ctx().screen_rect().height()<560.;
+        let compact = ui.ctx().screen_rect().height() < 560.;
         ui.columns(3, |cols| {
             for (ui, (icon, label, value, col, dest)) in cols.iter_mut().zip(metrics) {
                 let r = ui
                     .scope(|ui| {
-                        if compact{
-                            ui.horizontal(|ui|{
-                                glyph(ui,icon,col,16.);
-                                single(ui,title(value,14.),label,ui.available_width());
+                        if compact {
+                            ui.horizontal(|ui| {
+                                glyph(ui, icon, col, 16.);
+                                single(ui, title(value, 14.), label, ui.available_width());
                             });
-                            return
+                            return;
                         }
                         card(ui, |ui| {
                             ui.horizontal(|ui| {
@@ -1061,7 +1060,7 @@ impl Control {
                         .suffix(" ms"),
                 );
             });
-            caption(ui,&d.link);
+            caption(ui, &d.link);
         });
         card(ui, |ui| {
             section(ui, ICONS[4], "Update preferences");
@@ -1073,7 +1072,7 @@ impl Control {
                 &mut self.draft.auto_firmware_update_enabled,
                 "Automatically update a verified older board to firmware 0.5.3",
             );
-            caption(ui,"Boards already on 0.5.3 do not need a firmware update.");
+            caption(ui, "Boards already on 0.5.3 do not need a firmware update.");
         });
         card(ui, |ui| {
             section(ui, "\u{e9d9}", "Diagnostics");
@@ -1123,21 +1122,23 @@ impl Control {
                 ui.add(ProgressBar::new(state.progress).animate(true));
             }
             ui.horizontal_wrapped(|ui| {
-                if state.desktop.is_some() || state.installer.is_some(){ui.add_enabled_ui(!state.busy, |ui| {
-                    if let Some(a) = &state.desktop {
-                        if ui.button(format!("Download {}", display(a.v))).clicked() {
-                            updates::start(b, Task::Get(a.clone()))
-                        }
-                    }
-                    if let Some((path, hash)) = &state.installer {
-                        if ui.button("Install and exit").clicked() {
-                            match updates::install(path, hash) {
-                                Ok(()) => self.exit = true,
-                                Err(e) => b.note(e.to_string()),
+                if state.desktop.is_some() || state.installer.is_some() {
+                    ui.add_enabled_ui(!state.busy, |ui| {
+                        if let Some(a) = &state.desktop {
+                            if ui.button(format!("Download {}", display(a.v))).clicked() {
+                                updates::start(b, Task::Get(a.clone()))
                             }
                         }
-                    }
-                });}
+                        if let Some((path, hash)) = &state.installer {
+                            if ui.button("Install and exit").clicked() {
+                                match updates::install(path, hash) {
+                                    Ok(()) => self.exit = true,
+                                    Err(e) => b.note(e.to_string()),
+                                }
+                            }
+                        }
+                    });
+                }
                 if ui.button("Backup settings…").clicked() {
                     if let Some(path) = host::file_dialog(true) {
                         let src = b.store.path("config.json");
@@ -1170,54 +1171,92 @@ impl Control {
                 }
             });
         });
-        let flash_controls=|ui:&mut Ui|{
-            card(ui,|ui|{
-                ui.horizontal(|ui|{
-                    tile(ui,USB,mint(ui),40.);
-                    ui.vertical(|ui|{
-                        ui.spacing_mut().item_spacing.y=1.;
-                        heading(ui,"Device firmware");
-                        let installed=d.fw.map(|v|format!("Installed {}",display(v))).unwrap_or_else(||if d.port.is_some(){d.link.clone()}else{"Device offline".into()});
-                        caption(ui,format!("{installed}    ·    Compatible with 0.5.3"));
+        let flash_controls = |ui: &mut Ui| {
+            card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    tile(ui, USB, mint(ui), 40.);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 1.;
+                        heading(ui, "Device firmware");
+                        let installed =
+                            d.fw.map(|v| format!("Installed {}", display(v)))
+                                .unwrap_or_else(|| {
+                                    if d.port.is_some() {
+                                        d.link.clone()
+                                    } else {
+                                        "Device offline".into()
+                                    }
+                                });
+                        caption(ui, format!("{installed}    ·    Compatible with 0.5.3"));
                     });
                 });
-                if !state.firmware.is_empty(){
-                    self.chosen=self.chosen.min(state.firmware.len()-1);
-                    ui.horizontal_wrapped(|ui|{
-                        ComboBox::from_id_salt("release").selected_text(display(state.firmware[self.chosen].v)).show_ui(ui,|ui|{
-                            for (i,a) in state.firmware.iter().enumerate(){
-                                ui.selectable_value(&mut self.chosen,i,display(a.v));
-                            }
-                        });
-                        if ui.add_enabled(d.port.is_some(),Button::new("Download and flash")).clicked(){
-                            self.confirm=updates::prepare(b,Task::Get(state.firmware[self.chosen].clone()))
+                if !state.firmware.is_empty() {
+                    self.chosen = self.chosen.min(state.firmware.len() - 1);
+                    ui.horizontal_wrapped(|ui| {
+                        ComboBox::from_id_salt("release")
+                            .selected_text(display(state.firmware[self.chosen].v))
+                            .show_ui(ui, |ui| {
+                                for (i, a) in state.firmware.iter().enumerate() {
+                                    ui.selectable_value(&mut self.chosen, i, display(a.v));
+                                }
+                            });
+                        if ui
+                            .add_enabled(d.port.is_some(), Button::new("Download and flash"))
+                            .clicked()
+                        {
+                            self.confirm =
+                                updates::prepare(b, Task::Get(state.firmware[self.chosen].clone()))
                         }
                     });
-                }else if d.fw.is_none(){
-                    caption(ui,"Connect VuNMix over USB to check the installed version.");
+                } else if d.fw.is_none() {
+                    caption(
+                        ui,
+                        "Connect VuNMix over USB to check the installed version.",
+                    );
                 }
             });
-            card(ui,|ui|{
-                section(ui,"\u{e8b7}","Local firmware");
-                ui.horizontal(|ui|{
-                    ui.add(TextEdit::singleline(&mut self.local).hint_text("Drop an ESP32-S3 .bin file here or enter its path").desired_width(ui.available_width()-125.));
-                    if ui.button("Browse…").clicked(){
-                        if let Some(path)=host::file_dialog(false){self.local=path.to_string_lossy().into_owned()}
+            card(ui, |ui| {
+                section(ui, "\u{e8b7}", "Local firmware");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        TextEdit::singleline(&mut self.local)
+                            .hint_text("Drop an ESP32-S3 .bin file here or enter its path")
+                            .desired_width(ui.available_width() - 125.),
+                    );
+                    if ui.button("Browse…").clicked() {
+                        if let Some(path) = host::file_dialog(false) {
+                            self.local = path.to_string_lossy().into_owned()
+                        }
                     }
                 });
-                ui.horizontal_wrapped(|ui|{
-                    let selected=!self.local.trim().is_empty();
-                    if ui.add_enabled(selected&&d.port.is_some(),Button::new("Flash local file")).clicked(){
-                        self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),false))
+                ui.horizontal_wrapped(|ui| {
+                    let selected = !self.local.trim().is_empty();
+                    if ui
+                        .add_enabled(
+                            selected && d.port.is_some(),
+                            Button::new("Flash local file"),
+                        )
+                        .clicked()
+                    {
+                        self.confirm = updates::prepare(
+                            b,
+                            Task::Local(self.local.trim_matches('"').into(), false),
+                        )
                     }
-                    if ui.add_enabled(selected,Button::new("Recover via ROM")).clicked(){
-                        self.confirm=updates::prepare(b,Task::Local(self.local.trim_matches('"').into(),true))
+                    if ui
+                        .add_enabled(selected, Button::new("Recover via ROM"))
+                        .clicked()
+                    {
+                        self.confirm = updates::prepare(
+                            b,
+                            Task::Local(self.local.trim_matches('"').into(), true),
+                        )
                     }
                 });
                 caption(ui,"Only use trusted VuNMix firmware. Recovery requires the saved USB serial number.");
             });
         };
-        ui.add_enabled_ui(!state.busy,flash_controls);
+        ui.add_enabled_ui(!state.busy, flash_controls);
     }
     fn preview_off(&mut self) {
         if let Some((e, _)) = self.preview.take() {
@@ -1279,10 +1318,12 @@ impl Control {
     }
 }
 impl eframe::App for Control {
-    fn raw_input_hook(&mut self,_:&Context,input:&mut RawInput){
+    fn raw_input_hook(&mut self, _: &Context, input: &mut RawInput) {
         // Keep the runner's pointer from covering controls or opening tooltips in captures.
-        if self.smoke{
-            input.events.retain(|event|!matches!(event,Event::PointerMoved(_)|Event::PointerButton{..}));
+        if self.smoke {
+            input.events.retain(|event| {
+                !matches!(event, Event::PointerMoved(_) | Event::PointerButton { .. })
+            });
             input.events.push(Event::PointerGone);
         }
     }
@@ -1298,7 +1339,7 @@ impl eframe::App for Control {
                     self.audio_page = 1
                 }
             }
-            self.sub=usize::from(case=="demo" && self.page==3);
+            self.sub = usize::from(case == "demo" && self.page == 3);
             if case == "alternate" {
                 self.clock_page = 1;
                 self.device_page = 1;
@@ -1315,7 +1356,10 @@ impl eframe::App for Control {
                     self.page = match id.as_str() {
                         "settings" => 5,
                         "updates" => 4,
-                        "audio" => {self.audio_page=0;1},
+                        "audio" => {
+                            self.audio_page = 0;
+                            1
+                        }
                         _ => self.page,
                     };
                     if id == "updates" {

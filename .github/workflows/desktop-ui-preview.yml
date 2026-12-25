@@ -79,7 +79,6 @@ jobs:
           name: review
           path: desktop-rs/captures/*/*.png
           if-no-files-found: error
-      - run: python core/tests/ui_layout.py
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Start Windows Core Audio and fetch unchanged test fixture
         run: |
@@ -96,9 +95,12 @@ jobs:
         run: ./package.ps1
       - run: python core/tests/screens.py
       - run: python core/tests/imports.py
+      - run: cargo fmt --all --check
+      - run: python core/tests/generate.py --check
       - uses: actions/upload-artifact@v4
         with:
           name: installed-windows-ui
           path: desktop-rs/screens/*.png
+      - run: python core/tests/ui_layout.py
       - if: failure()
         run: Get-Content "$env:LOCALAPPDATA/VuNMix/rust-preview/vunmix.log" -Tail 25 -ErrorAction SilentlyContinue

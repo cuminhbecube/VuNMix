@@ -183,7 +183,8 @@ pub(super) fn single(ui: &mut Ui, text: RichText, tip: &str, width: f32) {
 }
 pub(super) fn chip(ui: &mut Ui, s: &str, selected: bool) -> bool {
     let mut b = Button::new(title(s, 13.5).color(if selected { accent(ui) } else { subtle(ui) }))
-        .selected(selected).corner_radius(7)
+        .selected(selected)
+        .corner_radius(7)
         .min_size(vec2(0., 30.));
     if selected {
         b = b
