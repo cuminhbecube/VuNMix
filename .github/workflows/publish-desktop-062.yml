@@ -1,0 +1,141 @@
+name: Publish Windows desktop 0.6.2
+on:
+  push:
+    branches: ['publish/desktop-0.6.2']
+    paths: ['.github/workflows/publish-desktop-062.yml']
+permissions:
+  contents: read
+concurrency: desktop-release-062
+env:
+  GH_REPO: cuminhbecube/VuNMix
+  SOURCE: e832307ac93b4b58ad907e6bdf76357b20ee6624
+  TAG: v0.6.2
+  EXPECTED_SETUP: 864ddcc922caedfd942b9f9e0c6c7e0fb034feca3127f1e7e1df7881c94dda0e
+jobs:
+  publish:
+    if: github.repository == 'cuminhbecube/VuNMix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify source, release eligibility and the exact tested Windows artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$SOURCE"
+          gh api "repos/$GH_REPO/actions/runs/51813405254" | jq -e --arg sha "$SOURCE" '
+            .head_sha == $sha and .conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/desktop-rust.yml"'
+          gh api "repos/$GH_REPO/actions/runs/51813405254/jobs" | jq -e '
+            [.jobs[] | select(.conclusion=="success") | .name] | (index("windows") != null and index("handoff") != null and index("visual") != null)'
+          gh api "repos/$GH_REPO/actions/artifacts/17859351428" | jq -e '.name=="VuNMix-Windows-0.6.2" and .workflow_run.id==51813405254'
+          gh api "repos/$GH_REPO/actions/artifacts/17859351428/zip" > build.zip
+          echo "a557787849203c6cf7d63b8719eed8911ffc0cc8719be3b2793f2f8461605b81  build.zip" | sha256sum -c -
+          unzip -q build.zip
+          echo "$EXPECTED_SETUP  VuNMix-Windows-Setup-0.6.2.exe" | sha256sum -c -
+          echo "610f12e2e9fd5a168019439a91f49f595e03d7d3cd20926842f555ffaf029368  VuNMix-Windows-Portable-0.6.2.zip" | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v0.6.1
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" | jq -e 'length == 0'
+          gh api "repos/$GH_REPO/releases/tags/v0.5.3" | jq -e '.assets[] | select(.name=="VuNMix-Firmware-0.5.3.bin") | .digest == "sha256:29fd52457b6a15e3f35b7ea9aec3e137abe867bc651de28da89044ba6e3fe13b"'
+          gh api "repos/$GH_REPO/git/ref/tags/v0.5.3" | jq -e '.object.sha == "d0c29307ba0fea47b6886dfd13a9094de047dbd5"'
+          gh api "repos/$GH_REPO/git/ref/tags/v0.6.1" | jq -e '.object.sha == "ac77c2f2a93974dfdd8db9c5b5f620a13fd73bec"'
+          echo "9ea262e8586467dff3e713d7aa033821f3da576ef85d151366b515c591b6cac8  SHA256SUMS.txt" | sha256sum -c -
+      - name: Stage Windows assets and make the verified release Latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          **VuNMix Desktop 0.6.2 · Bản ổn định cho Windows 10/11 x64**
+
+          - [Cài đặt Windows](https://github.com/cuminhbecube/VuNMix/releases/download/v0.6.2/VuNMix-Windows-Setup-0.6.2.exe) · [Portable](https://github.com/cuminhbecube/VuNMix/releases/download/v0.6.2/VuNMix-Windows-Portable-0.6.2.zip) · [SHA-256](https://github.com/cuminhbecube/VuNMix/releases/download/v0.6.2/SHA256SUMS.txt)
+          - Giữ nguyên [firmware 0.5.3](https://github.com/cuminhbecube/VuNMix/releases/tag/v0.5.3), 16 mặt đồng hồ, 16 giao diện thiết bị và hiệu chỉnh cảm ứng. Bo đã chạy 0.5.3 không cần nạp lại.
+
+          ## Giao diện mới
+
+          - Chỉnh nhanh loa, micro và âm lượng ứng dụng ngay tại **Overview**. Bên cạnh có đồng hồ, trạng thái USB và điều khiển nhạc.
+          - **Audio** chia thành **Mixer**, **Profiles** và **Media & OBS**. Màu thanh trượt và vạch tín hiệu giúp phân biệt các nguồn.
+          - Thanh điều hướng tự thu gọn ở cửa sổ hẹp. Chọn giao diện tối, sáng hoặc tương phản cao tại **Settings**.
+          - **Updates** tách cập nhật ứng dụng, firmware và nạp tệp cục bộ.
+
+          ## Nâng cấp
+
+          Nếu đã bật kiểm tra nền, ứng dụng sẽ báo khi tìm thấy bản mới. Hãy xác nhận cài đặt khi được hỏi.
+
+          - **Python 0.5.3** chọn **Check app update** ở khay hệ thống.
+          - **Rust 0.6.0 và 0.6.1** mở **Updates → Check for updates → Download 0.6.2 → Install and exit**. Để bật kiểm tra nền, chọn **Settings → Check for new desktop versions → Save settings**.
+          - Khi cài thủ công, thoát ứng dụng ở khay hệ thống trước. Nếu muốn tiếp tục dùng bản portable, giải nén trọn gói ZIP vào thư mục riêng.
+
+          [Hướng dẫn sử dụng](https://github.com/cuminhbecube/VuNMix/blob/v0.6.2/docs/desktop-rust-0.6.2.md) · [Kiểm thử Windows và nâng cấp](https://github.com/cuminhbecube/VuNMix/actions/runs/51813405254)
+
+          Kiểm tra giao diện trên Windows sử dụng dữ liệu mẫu cho USB, âm thanh và OBS. Chưa thử trên phần cứng thực.
+          NOTES
+          gh release create "$TAG" --target "$SOURCE" --draft --title "VuNMix Desktop 0.6.2 · Windows x64 (Rust)" --notes-file notes.md VuNMix-Windows-Setup-0.6.2.exe VuNMix-Windows-Portable-0.6.2.zip SHA256SUMS.txt
+          gh release view "$TAG" --json assets,isDraft | jq -e '.isDraft and (.assets|length==3) and all(.assets[]; .state=="uploaded")'
+          draft=$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name=="v0.6.2" and .draft==true) | .id')
+          [[ "$draft" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/$draft" > stage.json
+          jq -e --arg source "$SOURCE" '.draft and .target_commitish==$source and .tag_name=="v0.6.2" and (.assets | length)==3' stage.json
+          for f in VuNMix-Windows-Setup-0.6.2.exe VuNMix-Windows-Portable-0.6.2.zip SHA256SUMS.txt; do
+            digest=$(sha256sum "$f" | cut -d' ' -f1)
+            jq -e --arg f "$f" --arg sha "sha256:$digest" '.assets[] | select(.name==$f) | .state=="uploaded" and .digest==$sha' stage.json
+          done
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$SOURCE"
+          gh release edit "$TAG" --draft=false --prerelease=false --latest
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+      - name: Verify all public downloads
+        run: |
+          set -eu
+          for f in VuNMix-Windows-Setup-0.6.2.exe VuNMix-Windows-Portable-0.6.2.zip SHA256SUMS.txt; do
+            curl -fsSL --retry 6 --retry-all-errors --max-time 120 "https://github.com/$GH_REPO/releases/download/$TAG/$f" -o "$f.public"
+            cmp "$f" "$f.public"
+            echo "Verified public asset $f"
+          done
+  windows:
+    needs: publish
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e832307ac93b4b58ad907e6bdf76357b20ee6624
+          persist-credentials: false
+      - name: Check live Python 0.5.3 discovery, download and checksum
+        run: |
+          for ($i=1;$i -le 8;$i++) {
+            python desktop-rs/core/tests/release_feed.py --live
+            if (!$LASTEXITCODE) { break }
+            Start-Sleep -Seconds 10
+          }
+          if ($LASTEXITCODE) { throw 'Live Python download failed' }
+      - uses: actions/checkout@v4
+        with:
+          ref: 879835ac302b5478e46a262a8cb44b9cc7210e32
+          path: client060
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ac77c2f2a93974dfdd8db9c5b5f620a13fd73bec
+          path: client061
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-rs
+      - name: Test public release discovery, downloads and SHA-256 with both original Rust clients
+        run: |
+          $env:VUNMIX_LIVE = '1'
+          $env:CARGO_TARGET_DIR = "$pwd/desktop-rs/target"
+          foreach ($client in '060','061') {
+            $env:VUNMIX_FROM = if ($client -eq '060') { '0.6.0' } else { '0.6.1' }
+            $clientDir = "client$client/desktop-rs"
+            Add-Content "$clientDir/app/src/updates.rs" (Get-Content desktop-rs/core/tests/legacy_desktop.inc -Raw)
+            for ($attempt=0; $attempt -lt 4; $attempt++) {
+              cargo test --manifest-path "$clientDir/Cargo.toml" --locked -p vunmix-desktop upgrade_to_stable -- --nocapture
+              if (!$LASTEXITCODE) { break }
+              Start-Sleep -Seconds 12
+            }
+            if ($LASTEXITCODE) { throw "Public update failed for $client" }
+          }
