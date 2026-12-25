@@ -68,3 +68,20 @@ jobs:
           name: qa-screens
           path: desktop-rs/screens/*.png
           if-no-files-found: ignore
+  handoff:
+    if: startsWith(github.event.head_commit.message, 'Handoff')
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python qa/desktop-060/check_feed.py
+      - run: ./qa/desktop-060/migration.ps1
+      - name: Inno Setup status
+        if: always()
+        run: |
+          Get-ChildItem *.log | ForEach-Object {
+            Write-Host $_.Name
+            Select-String -Path $_.FullName -Pattern "already running|mutex|Setup exit code|Setup process succeeded|Setup was not completed|currently running" | Select-Object -Last 6
+          }
